@@ -1,0 +1,1360 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#20211f">
+  <meta name="description" content="Learn to install, configure, and use QtDataTable, a reusable data table widget for PySide6. Includes quick starts, runnable examples, and an API reference.">
+  <title>QtDataTable · User Guide and API Reference</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./script.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to documentation</a>
+  <div class="layout" id="top" tabindex="-1">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand" href="#top">
+          <span class="brand-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+          QtDataTable
+        </a>
+        <button class="nav-toggle" type="button" id="nav-toggle" aria-controls="nav-panel" aria-expanded="false" hidden>Contents</button>
+      </div>
+      <div id="nav-panel">
+        <div class="nav-filter" hidden>
+          <label class="sr-only" for="section-filter">Find a section</label>
+          <input type="search" id="section-filter" placeholder="Find a section" autocomplete="off">
+        </div>
+        <nav id="contents" aria-label="Documentation contents">
+          <div class="nav-group">
+            <p class="nav-label">Guide</p>
+            <ul>
+              <li><a href="#top">Overview</a></li>
+              <li><a href="#getting-started">Getting started</a></li>
+              <li><a class="sub-link" href="#your-first-table">Your first table</a></li>
+              <li><a class="sub-link" href="#add-the-table-to-your-app">Add the table to your app</a></li>
+              <li><a href="#working-with-records">Working with records</a></li>
+              <li><a class="sub-link" href="#stable-row-ids">Stable row IDs</a></li>
+              <li><a class="sub-link" href="#search-and-filter">Search and filter</a></li>
+              <li><a class="sub-link" href="#edit-a-cell">Edit a cell</a></li>
+              <li><a class="sub-link" href="#export-rows">Export rows</a></li>
+              <li><a href="#data-sources-and-workers">Data sources and workers</a></li>
+              <li><a class="sub-link" href="#load-data-from-a-worker">Load data from a worker</a></li>
+              <li><a class="sub-link" href="#migrate-from-ctkdatatable">Migrate from CTkDataTable</a></li>
+              <li><a class="sub-link" href="#prepare-pandas-records">Prepare pandas records</a></li>
+              <li><a class="sub-link" href="#write-a-file-from-a-worker">Write a file from a worker</a></li>
+            </ul>
+          </div>
+          <div class="nav-group">
+            <p class="nav-label">Reference</p>
+            <ul>
+              <li><a href="#customisation">Customisation</a></li>
+              <li><a class="sub-link" href="#column-configuration">Column configuration</a></li>
+              <li><a class="sub-link" href="#display-formats-and-editors">Display formats and editors</a></li>
+              <li><a class="sub-link" href="#status-badges">Status badges</a></li>
+              <li><a class="sub-link" href="#themes">Themes</a></li>
+              <li><a href="#api-reference">API reference</a></li>
+              <li><a class="sub-link" href="#datatable-constructor">DataTable constructor</a></li>
+              <li><a class="sub-link" href="#data">Data</a></li>
+              <li><a class="sub-link" href="#background-loading">Background loading</a></li>
+              <li><a class="sub-link" href="#cursor-conversion">Cursor conversion</a></li>
+              <li><a class="sub-link" href="#column-helpers">Column helpers</a></li>
+              <li><a class="sub-link" href="#selection">Selection</a></li>
+              <li><a class="sub-link" href="#search-filters-and-sorting">Search, filters and sorting</a></li>
+              <li><a class="sub-link" href="#columns-themes-and-export">Columns, themes and export</a></li>
+              <li><a class="sub-link" href="#signals">Signals</a></li>
+              <li><a class="sub-link" href="#public-types">Public types</a></li>
+            </ul>
+          </div>
+          <div class="nav-group">
+            <p class="nav-label">Project</p>
+            <ul>
+              <li><a href="#examples">Examples</a></li>
+              <li><a href="#troubleshooting">Troubleshooting</a></li>
+            </ul>
+          </div>
+          <p class="nav-empty" id="nav-empty" role="status" hidden>No matching sections.</p>
+        </nav>
+      </div>
+    </aside>
+    <main id="main-content" tabindex="-1">
+      <header class="hero">
+        <div>
+          <p class="hero-label">User guide &amp; API reference</p>
+          <h1>QtDataTable</h1>
+          <p class="hero-description">A reusable PySide6 widget for displaying, searching and editing business records.</p>
+          <div class="hero-actions">
+            <a class="button primary" href="#getting-started">Get started</a>
+            <a class="button" href="#api-reference">API reference</a>
+          </div>
+        </div>
+        <figure class="sample">
+          <figcaption>Example job register</figcaption>
+          <table aria-label="Example job register">
+            <thead>
+              <tr><th scope="col">Customer</th><th scope="col">Status</th><th scope="col">Job value</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Afon Electrical</td><td><span class="badge complete">Completed</span></td><td>£9,875.00</td></tr>
+              <tr><td>Northfield Engineering</td><td><span class="badge">In Progress</span></td><td>£14,520.50</td></tr>
+              <tr><td>Meridian Housing</td><td><span class="badge pending">Pending</span></td><td>£2,180.00</td></tr>
+            </tbody>
+          </table>
+        </figure>
+      </header>
+      <section class="doc-section">
+<h2 id="getting-started" tabindex="-1">Getting started<a class="heading-link" href="#getting-started" aria-label="Link to this section">#</a></h2>
+<p>QtDataTable requires Python 3.11 or newer. The package installs PySide6 Essentials as a dependency. From a source checkout, run these commands in the project directory to install the widget and run the first example.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Terminal</span></div>
+  <pre tabindex="0"><code class="highlight">python -m pip install .
+python examples/basic_table.py
+</code></pre>
+</div>
+<p>To install a published release from PyPI, use the same Python environment that runs your app.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Terminal</span></div>
+  <pre tabindex="0"><code class="highlight">python -m pip install QtDataTable
+</code></pre>
+</div>
+<p>Install with the Excel extra if you need XLSX export. From a source checkout, use <code>python -m pip install ".[excel]"</code>.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Terminal</span></div>
+  <pre tabindex="0"><code class="highlight">python -m pip install &quot;QtDataTable[excel]&quot;
+</code></pre>
+</div>
+<h3 id="your-first-table" tabindex="-1">Your first table<a class="heading-link" href="#your-first-table" aria-label="Link to this section">#</a></h3>
+<p>Create a QApplication before the widget. Pass column names and positional rows, with one value per column.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">PySide6.QtWidgets</span><span class="w"> </span><span class="kn">import</span> <span class="n">QApplication</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataTable</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+        <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"Name"</span><span class="p">,</span> <span class="s2">"Age"</span><span class="p">,</span> <span class="s2">"Status"</span><span class="p">],</span>
+        <span class="n">data</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">[</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="s2">"Active"</span><span class="p">],</span>
+            <span class="p">[</span><span class="s2">"Bob"</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="s2">"Pending"</span><span class="p">],</span>
+        <span class="p">],</span>
+    <span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">setWindowTitle</span><span class="p">(</span><span class="s2">"QtDataTable"</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">540</span><span class="p">,</span> <span class="mi">280</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+    <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
+</code></pre>
+</div>
+<h3 id="add-the-table-to-your-app" tabindex="-1">Add the table to your app<a class="heading-link" href="#add-the-table-to-your-app" aria-label="Link to this section">#</a></h3>
+<p>Reuse your existing QApplication. Pass the parent widget and add the table to its layout.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataTable</span>
+
+<span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+    <span class="n">parent</span><span class="p">,</span>
+    <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"Customer"</span><span class="p">,</span> <span class="s2">"City"</span><span class="p">],</span>
+    <span class="n">data</span><span class="o">=</span><span class="p">[[</span><span class="s2">"Afon"</span><span class="p">,</span> <span class="s2">"Cardiff"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"Meridian"</span><span class="p">,</span> <span class="s2">"Swansea"</span><span class="p">]],</span>
+<span class="p">)</span>
+<span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
+</code></pre>
+</div>
+      </section>
+
+      <section class="doc-section">
+<h2 id="working-with-records" tabindex="-1">Working with records<a class="heading-link" href="#working-with-records" aria-label="Link to this section">#</a></h2>
+<h3 id="stable-row-ids" tabindex="-1">Stable row IDs<a class="heading-link" href="#stable-row-ids" aria-label="Link to this section">#</a></h3>
+<p>Use field mappings to keep database IDs with their records. A column key reads the corresponding field from each record. The title controls the heading. You can keep metadata such as the row ID outside the displayed columns.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataTable</span>
+
+<span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+    <span class="n">columns</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"customer"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Customer"</span><span class="p">,</span> <span class="s2">"stretch"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
+        <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Status"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"badge"</span><span class="p">},</span>
+        <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"value"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Job value"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"currency"</span><span class="p">},</span>
+    <span class="p">],</span>
+    <span class="n">data</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"J-42"</span><span class="p">,</span> <span class="s2">"customer"</span><span class="p">:</span> <span class="s2">"Afon"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"Pending"</span><span class="p">,</span> <span class="s2">"value"</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"525.00"</span><span class="p">)},</span>
+        <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"J-43"</span><span class="p">,</span> <span class="s2">"customer"</span><span class="p">:</span> <span class="s2">"Meridian"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"Completed"</span><span class="p">,</span> <span class="s2">"value"</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"2180.00"</span><span class="p">)},</span>
+    <span class="p">],</span>
+    <span class="n">row_key</span><span class="o">=</span><span class="s2">"id"</span><span class="p">,</span>
+    <span class="n">filterable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="n">show_row_count</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">table</span><span class="o">.</span><span class="n">update_row</span><span class="p">(</span><span class="s2">"J-42"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"Completed"</span><span class="p">})</span>
+<span class="n">table</span><span class="o">.</span><span class="n">select_row</span><span class="p">(</span><span class="s2">"J-42"</span><span class="p">)</span>
+<span class="n">record</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">get_row</span><span class="p">(</span><span class="s2">"J-42"</span><span class="p">)</span>
+</code></pre>
+</div>
+<p>A record's ID stays the same as its displayed position changes. Pass the ID to methods such as <code>update_row()</code>, <code>select_row()</code> and <code>delete_row()</code>. <code>get_data()</code> returns rows in source order. <code>get_data(&quot;visible&quot;)</code> returns the matching rows in display order. To start with an empty table, omit <code>data</code>.</p>
+<h3 id="search-and-filter" tabindex="-1">Search and filter<a class="heading-link" href="#search-and-filter" aria-label="Link to this section">#</a></h3>
+<p>Search matches raw and formatted text without regard to case. Column filters combine with the global query and with each other. Click a sortable header to change its direction, or control the view from Python.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="n">table</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="s2">"meridian"</span><span class="p">)</span>
+<span class="n">table</span><span class="o">.</span><span class="n">set_filter</span><span class="p">(</span><span class="s2">"status"</span><span class="p">,</span> <span class="s2">"Completed"</span><span class="p">)</span>
+<span class="n">table</span><span class="o">.</span><span class="n">sort_by</span><span class="p">(</span><span class="s2">"value"</span><span class="p">,</span> <span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">matches</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">get_data</span><span class="p">(</span><span class="s2">"visible"</span><span class="p">)</span>
+</code></pre>
+</div>
+<p>Run <code>table.clear_search()</code> to clear the global query, or <code>table.set_filter(&quot;status&quot;, None)</code> to clear a single column filter. See <a href="#search-filters-and-sorting">search, filters and sorting</a> for exact, substring, null and range predicates.</p>
+<h3 id="edit-a-cell" tabindex="-1">Edit a cell<a class="heading-link" href="#edit-a-cell" aria-label="Link to this section">#</a></h3>
+<p>Set <code>editable=True</code> when you create the widget, or enable editing on individual columns. Double-click a cell or press <kbd>F2</kbd>. Invalid input stays available for correction. Connect <code>edit_rejected</code> to handle validation feedback and <code>data_changed</code> to react to accepted changes. The <a href="#editable-table">editable table example</a> shows a price validator.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="n">table</span><span class="o">.</span><span class="n">data_changed</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span>
+    <span class="k">lambda</span> <span class="n">row_id</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">:</span> <span class="nb">print</span><span class="p">(</span><span class="n">row_id</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">)</span>
+<span class="p">)</span>
+</code></pre>
+</div>
+<h3 id="export-rows" tabindex="-1">Export rows<a class="heading-link" href="#export-rows" aria-label="Link to this section">#</a></h3>
+<p>Choose <code>scope=&quot;visible&quot;</code> for matching rows in display order, or leave the default <code>&quot;all&quot;</code> for source order. Both file formats export raw values and skip hidden columns by default.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="n">table</span><span class="o">.</span><span class="n">export_csv</span><span class="p">(</span><span class="s2">"jobs.csv"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"visible"</span><span class="p">)</span>
+<span class="n">table</span><span class="o">.</span><span class="n">export_excel</span><span class="p">(</span><span class="s2">"jobs.xlsx"</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">"visible"</span><span class="p">)</span>  <span class="c1"># Requires the excel extra.</span>
+</code></pre>
+</div>
+      </section>
+
+      <section class="doc-section">
+<h2 id="data-sources-and-workers" tabindex="-1">Data sources and workers<a class="heading-link" href="#data-sources-and-workers" aria-label="Link to this section">#</a></h2>
+<h3 id="load-data-from-a-worker" tabindex="-1">Load data from a worker<a class="heading-link" href="#load-data-from-a-worker" aria-label="Link to this section">#</a></h3>
+<p>Call <code>table.load_async(fetch_jobs)</code> from the GUI thread. <code>DataTable</code> runs the
+query and consumes its results on a worker, then validates and displays the rows
+on the GUI thread. Open and close database resources inside the loader.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">import</span><span class="w"> </span><span class="nn">sqlite3</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">closing</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Column</span><span class="p">,</span> <span class="n">DataTable</span><span class="p">,</span> <span class="n">TableColumn</span><span class="p">,</span> <span class="n">rows_from_cursor</span>
+
+<span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+    <span class="n">columns</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">TableColumn</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="s2">"customer"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Customer"</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">220</span><span class="p">),</span>
+        <span class="n">Column</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s2">"Status"</span><span class="p">)</span><span class="o">.</span><span class="n">badge</span><span class="p">(),</span>
+    <span class="p">],</span>
+    <span class="n">row_key</span><span class="o">=</span><span class="s2">"job_id"</span><span class="p">,</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">fetch_jobs</span><span class="p">():</span>
+    <span class="k">with</span> <span class="n">closing</span><span class="p">(</span><span class="n">sqlite3</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s2">"jobs.db"</span><span class="p">))</span> <span class="k">as</span> <span class="n">connection</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">closing</span><span class="p">(</span><span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"SELECT job_id, customer, status FROM jobs"</span><span class="p">))</span> <span class="k">as</span> <span class="n">cursor</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">rows_from_cursor</span><span class="p">(</span><span class="n">cursor</span><span class="p">)</span>
+
+
+<span class="n">table</span><span class="o">.</span><span class="n">load_async</span><span class="p">(</span><span class="n">fetch_jobs</span><span class="p">)</span>
+<span class="n">cancel_button</span><span class="o">.</span><span class="n">clicked</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">cancel_load</span><span class="p">)</span>
+</code></pre>
+</div>
+<p>Use unique result names or aliases in the query. Keep the ID in the result if
+you specify <code>row_key</code>. Loading and errors appear in the footer. Current rows stay
+visible on failure unless you pass <code>clear_on_error=True</code>. A newer request or
+an explicit <code>set_data()</code> or <code>clear()</code> supersedes the current request. Cancelling
+discards the result immediately. A blocking database call may run until its
+driver returns. See the <a href="#worker-fetch">runnable SQLite example</a>.</p>
+<h3 id="migrate-from-ctkdatatable" tabindex="-1">Migrate from CTkDataTable<a class="heading-link" href="#migrate-from-ctkdatatable" aria-label="Link to this section">#</a></h3>
+<p>Replace the Tk widget and add a <code>DataTable</code> to your Qt layout. Keep the
+zero-argument loader and familiar column builder calls.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Column</span><span class="p">,</span> <span class="n">DataTable</span>
+
+<span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+    <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="n">Column</span><span class="p">(</span><span class="s2">"customer"</span><span class="p">)</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s2">"Customer"</span><span class="p">)</span><span class="o">.</span><span class="n">width</span><span class="p">(</span><span class="mi">220</span><span class="p">)</span><span class="o">.</span><span class="n">text</span><span class="p">()],</span>
+    <span class="n">row_key</span><span class="o">=</span><span class="s2">"job_id"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
+<span class="n">table</span><span class="o">.</span><span class="n">load_async</span><span class="p">(</span><span class="n">fetch_jobs</span><span class="p">)</span>
+</code></pre>
+</div>
+<p><code>on_success</code> continues to receive a list of row dictionaries and <code>on_error</code>
+receives the exception. Use native Python values and QtDataTable format
+specifiers when migrating typed columns. See the <a href="#column-helpers">column helper options</a>.</p>
+<h3 id="prepare-pandas-records" tabindex="-1">Prepare pandas records<a class="heading-link" href="#prepare-pandas-records" aria-label="Link to this section">#</a></h3>
+<p>For a pandas source, normalise missing values and common numpy scalar types
+before passing the records to the table. Use unique string column keys that
+match the configured columns.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">as_table_value</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">Timestamp</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">datetime64</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">Timestamp</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">to_pydatetime</span><span class="p">()</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">generic</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">value</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">value</span>
+
+
+<span class="n">objects</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">object</span><span class="p">)</span>
+<span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">as_table_value</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">row</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">objects</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">objects</span><span class="o">.</span><span class="n">notna</span><span class="p">(),</span> <span class="kc">None</span><span class="p">)</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(</span><span class="s2">"records"</span><span class="p">)</span>
+<span class="p">]</span>
+</code></pre>
+</div>
+<h3 id="write-a-file-from-a-worker" tabindex="-1">Write a file from a worker<a class="heading-link" href="#write-a-file-from-a-worker" aria-label="Link to this section">#</a></h3>
+<p>Capture a snapshot on the GUI thread, then pass ownership of that snapshot to
+your worker. Snapshot preparation still copies the selected export scope in
+memory. For a large database export, query and stream it separately in the worker.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">threading</span><span class="w"> </span><span class="kn">import</span> <span class="n">Event</span>
+
+<span class="n">cancel_export</span> <span class="o">=</span> <span class="n">Event</span><span class="p">()</span>
+<span class="n">snapshot</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">get_export_snapshot</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">"visible"</span><span class="p">)</span>
+<span class="n">future</span> <span class="o">=</span> <span class="n">pool</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span><span class="n">snapshot</span><span class="o">.</span><span class="n">write_csv</span><span class="p">,</span> <span class="s2">"jobs.csv"</span><span class="p">,</span> <span class="n">cancelled</span><span class="o">=</span><span class="n">cancel_export</span><span class="o">.</span><span class="n">is_set</span><span class="p">)</span>
+</code></pre>
+</div>
+<p>Connect a Cancel button to <code>cancel_export.set()</code> and use a queued Qt signal
+to report the worker's result or exception to the GUI.</p>
+<p>The worker keeps an existing destination intact when a write fails or is
+cancelled before replacement. Use <code>snapshot.write_excel</code> with the optional
+Excel dependency. Cancellation is checked between rows and before replacement.</p>
+      </section>
+
+      <section class="doc-section">
+<h2 id="customisation" tabindex="-1">Customisation<a class="heading-link" href="#customisation" aria-label="Link to this section">#</a></h2>
+<h3 id="column-configuration" tabindex="-1">Column configuration<a class="heading-link" href="#column-configuration" aria-label="Link to this section">#</a></h3>
+<p>Pass a dictionary or a <code>ColumnConfig</code> instance for each configured column.</p>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Field</th>
+<th scope="col">Default and behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>key</code></td>
+<td>Required distinct non-blank string used to read cells and call table methods.</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>Defaults to the key. Used for the header and export.</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td>Defaults to <code>&quot;text&quot;</code>. Controls formatting and the editor.</td>
+</tr>
+<tr>
+<td><code>width</code></td>
+<td>Optional fixed width in Qt logical pixels. Without a fixed width or stretch, the user can drag the header edge.</td>
+</tr>
+<tr>
+<td><code>min_width</code></td>
+<td>Defaults to 48 logical pixels. Applies to stretched and manually resized columns.</td>
+</tr>
+<tr>
+<td><code>stretch</code></td>
+<td>Defaults to <code>False</code>. Shares remaining space after other columns and minimum widths are accounted for. Use a fixed width or stretch for each column.</td>
+</tr>
+<tr>
+<td><code>alignment</code></td>
+<td>Defaults to right for numbers and left for other values. Choose <code>&quot;left&quot;</code>, <code>&quot;center&quot;</code>, or <code>&quot;right&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>sortable</code>, <code>filterable</code>, <code>searchable</code>, <code>visible</code></td>
+<td>Each defaults to <code>True</code>.</td>
+</tr>
+<tr>
+<td><code>editable</code></td>
+<td>Defaults to <code>None</code>, which inherits the table setting. <code>True</code> and <code>False</code> override it.</td>
+</tr>
+<tr>
+<td><code>format</code></td>
+<td>Optional display format. See the table below.</td>
+</tr>
+<tr>
+<td><code>currency_symbol</code></td>
+<td>Defaults to <code>&quot;£&quot;</code>. Used for the currency display.</td>
+</tr>
+<tr>
+<td><code>percentage_input</code></td>
+<td>Defaults to <code>&quot;fraction&quot;</code>. Choose <code>&quot;points&quot;</code> for whole percentage points.</td>
+</tr>
+<tr>
+<td><code>badges</code></td>
+<td>Optional mapping keyed by status text. Values may be <code>BadgeStyle</code> instances or dictionaries.</td>
+</tr>
+<tr>
+<td><code>validator</code></td>
+<td>Optional callable for parsed edits. Return <code>None</code> to accept or a message to reject. Programmatic row input retains its permissive scalar rules.</td>
+</tr>
+<tr>
+<td><code>formatter</code></td>
+<td>Optional callable returning display text for nonempty raw values. Choose either <code>format</code> or <code>formatter</code>. The result also feeds tooltips, search and formatted row copy.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="display-formats-and-editors" tabindex="-1">Display formats and editors<a class="heading-link" href="#display-formats-and-editors" aria-label="Link to this section">#</a></h3>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Type</th>
+<th scope="col">Native input and default display</th>
+<th scope="col">Editing and custom display</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>text</code></td>
+<td>Text, or the string form of another scalar</td>
+<td>Free-text editor. The optional format is a Python string format specifier such as <code>.12</code>.</td>
+</tr>
+<tr>
+<td><code>integer</code></td>
+<td>Whole numbers with grouping, for example <code>1,234</code></td>
+<td>Whole-number input. Use a format such as <code>08.0f</code>.</td>
+</tr>
+<tr>
+<td><code>number</code></td>
+<td>Numbers with grouping and two decimals</td>
+<td>Decimal input. Use a format such as <code>,.3f</code>.</td>
+</tr>
+<tr>
+<td><code>currency</code></td>
+<td>Major currency units, for example <code>Decimal(&quot;12.34&quot;)</code> displays as <code>£12.34</code></td>
+<td>Decimal input in major units. Set <code>currency_symbol</code> and an optional format such as <code>,.2f</code>.</td>
+</tr>
+<tr>
+<td><code>percentage</code></td>
+<td><code>0.25</code> displays as <code>25%</code> in fraction mode. In points mode, <code>25</code> displays as <code>25%</code>.</td>
+<td>Enter the stored scale without a percent sign. Use a format such as <code>.1%</code> for one decimal place.</td>
+</tr>
+<tr>
+<td><code>date</code></td>
+<td><code>date</code>, displayed as <code>YYYY-MM-DD</code></td>
+<td>ISO date entry. Set a <code>strftime</code> format, for example <code>%d %b %Y</code>.</td>
+</tr>
+<tr>
+<td><code>datetime</code></td>
+<td><code>datetime</code>, displayed as <code>YYYY-MM-DD HH:MM</code></td>
+<td>ISO date-time entry, including optional UTC offset. Set a <code>strftime</code> format for display.</td>
+</tr>
+<tr>
+<td><code>boolean</code></td>
+<td><code>True</code> displays as Yes; <code>False</code> displays as No</td>
+<td>Dropdown for Yes, No and Blank.</td>
+</tr>
+<tr>
+<td><code>badge</code></td>
+<td>Status text with a rounded background</td>
+<td>Free-text editor and per-status display labels and colours.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>An empty numeric, date or date-time edit stores <code>None</code>. Invalid edits keep the
+entered text in the editor, preserve the stored value and emit <code>edit_rejected</code>.
+The validation message is shown below the table and attached to the editor's
+accessible description. Press Escape to cancel an edit. The row-key column is
+read-only. Programmatic updates use the same
+scalar types as input data and can preserve mixed values. Display formatting
+does not change the stored value. A mixed value such as <code>&quot;TBD&quot;</code> in a currency
+column displays as text.</p>
+<p>Keep a custom formatter deterministic for a given stored value and handle
+the raw types your application supplies. A formatter is called on the GUI
+thread and its result may be cached for search. For a specialised renderer or
+editor, pass a factory such as <code>lambda view: MyDelegate(view)</code> to
+<code>table.set_column_delegate(&quot;status&quot;, factory)</code>. Create a separate delegate
+instance for each column. Preserve visible and accessible cell text,
+selection and focus feedback, and submit edits via the Qt model's edit role.</p>
+<h3 id="status-badges" tabindex="-1">Status badges<a class="heading-link" href="#status-badges" aria-label="Link to this section">#</a></h3>
+<p>Built-in statuses include Completed, In Progress, Pending, Failed and
+Cancelled. Unknown statuses use a neutral badge. Keys are matched
+case-insensitively, and badge text automatically switches between black and
+white for contrast with the background.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="n">status</span> <span class="o">=</span> <span class="n">ColumnConfig</span><span class="p">(</span>
+    <span class="s2">"status"</span><span class="p">,</span>
+    <span class="n">title</span><span class="o">=</span><span class="s2">"Status"</span><span class="p">,</span>
+    <span class="nb">type</span><span class="o">=</span><span class="s2">"badge"</span><span class="p">,</span>
+    <span class="n">badges</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"waiting_qa"</span><span class="p">:</span> <span class="n">BadgeStyle</span><span class="p">(</span>
+            <span class="n">label</span><span class="o">=</span><span class="s2">"Awaiting QA"</span><span class="p">,</span>
+            <span class="n">background</span><span class="o">=</span><span class="s2">"#dce9ff"</span><span class="p">,</span>
+            <span class="n">dark_background</span><span class="o">=</span><span class="s2">"#365484"</span><span class="p">,</span>
+        <span class="p">),</span>
+    <span class="p">},</span>
+<span class="p">)</span>
+</code></pre>
+</div>
+<p><code>BadgeStyle</code> accepts an optional <code>label</code>, <code>background</code> and <code>dark_background</code>.
+If the dark colour is omitted, a supplied background applies to both themes.</p>
+<h3 id="themes" tabindex="-1">Themes<a class="heading-link" href="#themes" aria-label="Link to this section">#</a></h3>
+<p><code>ThemeConfig(mode=&quot;auto&quot;)</code> follows the platform colour scheme when available.
+It falls back to the application's palette when Qt reports an unknown scheme.
+Use <code>mode=&quot;light&quot;</code> or <code>&quot;dark&quot;</code> for a fixed base, or <code>&quot;system&quot;</code> to use the
+application palette.</p>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="n">table</span><span class="o">.</span><span class="n">set_theme</span><span class="p">(</span>
+    <span class="n">ThemeConfig</span><span class="p">(</span>
+        <span class="n">mode</span><span class="o">=</span><span class="s2">"dark"</span><span class="p">,</span>
+        <span class="n">background</span><span class="o">=</span><span class="s2">"#142131"</span><span class="p">,</span>
+        <span class="n">header_background</span><span class="o">=</span><span class="s2">"#1f3147"</span><span class="p">,</span>
+        <span class="n">selected</span><span class="o">=</span><span class="s2">"#2e5473"</span><span class="p">,</span>
+        <span class="n">hovered</span><span class="o">=</span><span class="s2">"#273b50"</span><span class="p">,</span>
+        <span class="n">font_family</span><span class="o">=</span><span class="s2">"Segoe UI"</span><span class="p">,</span>
+        <span class="n">font_size</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span>
+        <span class="n">row_height</span><span class="o">=</span><span class="mi">44</span><span class="p">,</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+</code></pre>
+</div>
+<p>The optional colour fields are <code>background</code>, <code>text</code>, <code>header_background</code>,
+<code>header_text</code>, <code>border</code>, <code>selected</code>, <code>selected_text</code>, <code>hovered</code>, and
+<code>alternate</code>. Override <code>focus</code>, <code>inactive_selected</code>, <code>disabled_text</code>, or
+<code>error_text</code> to tune those states. Use opaque Qt colour names or hex colours.
+The font size is in points. Geometry is in logical pixels. <code>cell_padding</code>
+controls horizontal cell padding, <code>header_padding</code> controls vertical header
+padding, and <code>control_height</code> sets the minimum content height for input controls.
+The <code>&quot;compact&quot;</code>, <code>&quot;normal&quot;</code> and <code>&quot;comfortable&quot;</code> density presets start at
+28, 36 and 44 pixels and grow to fit the font. An explicit theme row height
+takes precedence over the constructor row height and density.</p>
+<p><a href="#api-reference">API reference</a> · <a href="#theme-showcase">Theme example</a></p>
+      </section>
+
+      <section class="doc-section">
+<h2 id="api-reference" tabindex="-1">API reference<a class="heading-link" href="#api-reference" aria-label="Link to this section">#</a></h2>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">BadgeStyle</span><span class="p">,</span>
+    <span class="n">Column</span><span class="p">,</span>
+    <span class="n">ColumnConfig</span><span class="p">,</span>
+    <span class="n">DataTable</span><span class="p">,</span>
+    <span class="n">TableColumn</span><span class="p">,</span>
+    <span class="n">ThemeConfig</span><span class="p">,</span>
+    <span class="n">rows_from_cursor</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre>
+</div>
+<h3 id="datatable-constructor" tabindex="-1">DataTable constructor<a class="heading-link" href="#datatable-constructor" aria-label="Link to this section">#</a></h3>
+<p><code>DataTable(parent=None, *, columns, data=(), row_key=None, searchable=True, sortable=True, filterable=False, selectable=True, selection_mode=&quot;single&quot;, editable=False, theme=&quot;auto&quot;, show_row_numbers=False, alternating_rows=False, row_height=None, accessible_name=&quot;Data table&quot;, show_row_count=False, column_menu=True, movable_columns=False, collapse_filters_at=None)</code> constructs a QWidget.</p>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Argument</th>
+<th scope="col">Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parent</code></td>
+<td>Optional parent widget. Add the result to a layout or call <code>show()</code>.</td>
+</tr>
+<tr>
+<td><code>columns</code></td>
+<td>Non-empty sequence of distinct names, <code>ColumnConfig</code> objects, configuration mappings or <code>Column</code> builders. A name serves as both key and title.</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>Iterable of position-based sequences or field mappings. Positional rows must match the column count. Mapping rows may omit fields, which display as blanks, and carry extra metadata.</td>
+</tr>
+<tr>
+<td><code>row_key</code></td>
+<td>Optional mapping field for a non-blank, hashable ID with stable value equality. Each ID must be present and unique. Updates preserve the ID.</td>
+</tr>
+<tr>
+<td><code>searchable</code></td>
+<td>Shows the search input. The Python method is available even when the input is hidden.</td>
+</tr>
+<tr>
+<td><code>sortable</code></td>
+<td>Enables sorting by header click and the table menu. The Python method remains available for sortable columns.</td>
+</tr>
+<tr>
+<td><code>filterable</code></td>
+<td>Shows column-filter controls if any column allows filtering. Python filters remain available.</td>
+</tr>
+<tr>
+<td><code>selectable</code></td>
+<td>Enables row selection. Click signals work independently.</td>
+</tr>
+<tr>
+<td><code>selection_mode</code></td>
+<td><code>&quot;single&quot;</code> replaces the selection. <code>&quot;multiple&quot;</code> supports Ctrl and Shift selection and adds rows on successive <code>select_row()</code> calls.</td>
+</tr>
+<tr>
+<td><code>editable</code></td>
+<td>Default editing policy for columns. Individual columns may override it.</td>
+</tr>
+<tr>
+<td><code>theme</code></td>
+<td><code>&quot;auto&quot;</code>, <code>&quot;light&quot;</code>, <code>&quot;dark&quot;</code>, <code>&quot;system&quot;</code>, or a <code>ThemeConfig</code>.</td>
+</tr>
+<tr>
+<td><code>show_row_numbers</code></td>
+<td>Shows one-based display positions.</td>
+</tr>
+<tr>
+<td><code>alternating_rows</code></td>
+<td>Uses alternating row backgrounds.</td>
+</tr>
+<tr>
+<td><code>row_height</code></td>
+<td>Explicit row height in Qt logical pixels. With <code>None</code>, normal density starts at 36 pixels and grows for larger fonts.</td>
+</tr>
+<tr>
+<td><code>accessible_name</code></td>
+<td>Name announced for the table view. Use a name specific to the records it displays.</td>
+</tr>
+<tr>
+<td><code>show_row_count</code></td>
+<td>Shows the matching and total row counts in the footer when rows are visible.</td>
+</tr>
+<tr>
+<td><code>column_menu</code></td>
+<td>Enables the header context menu, Alt+Down table actions and Ctrl+Shift+C row copy.</td>
+</tr>
+<tr>
+<td><code>movable_columns</code></td>
+<td>Allows users to drag headers to change visual column order.</td>
+</tr>
+<tr>
+<td><code>collapse_filters_at</code></td>
+<td>Optional logical-pixel width below which the filter controls open vertically from a Filters button.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Column cell values accept strings, integers, floats, <code>Decimal</code>, <code>date</code>,
+<code>datetime</code>, booleans and <code>None</code>. Use native numbers and dates for typed
+formatting and sorting. Mixed scalar types remain valid. Metadata outside the
+configured columns can contain values that support <code>copy.deepcopy()</code>.
+Dictionary outputs always include stored metadata, regardless of column
+visibility. Without <code>row_key</code>, generated IDs are increasing integers scoped to
+one widget and remain unique across replacements and clears.</p>
+<h4 id="data" tabindex="-1">Data<a class="heading-link" href="#data" aria-label="Link to this section">#</a></h4>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Method</th>
+<th scope="col">Arguments, return and example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>set_data(data)</code></td>
+<td>Supersedes a pending load and validates an iterable of rows before replacing the dataset. Resets selection and reapplies current search, filters and sorting. Returns <code>None</code>. Example <code>table.set_data(new_jobs)</code>.</td>
+</tr>
+<tr>
+<td><code>get_data(scope=&quot;all&quot;)</code></td>
+<td>Returns deep-copied dictionaries in insertion order for <code>&quot;all&quot;</code>, or filtered and sorted order for <code>&quot;visible&quot;</code>. Example <code>matching = table.get_data(&quot;visible&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>get_row(row_id)</code></td>
+<td>Returns an independent record including metadata. Looks up the ID directly and raises <code>KeyError</code> if it is unknown.</td>
+</tr>
+<tr>
+<td><code>get_row_ids(scope=&quot;all&quot;)</code></td>
+<td>Returns stable IDs in insertion order or filtered display order. This also exposes IDs generated by the constructor and <code>set_data()</code>.</td>
+</tr>
+<tr>
+<td><code>add_row(row)</code></td>
+<td>Appends a sequence or mapping, returning its stable ID. Example <code>ident = table.add_row({&quot;id&quot;: &quot;J-42&quot;})</code>.</td>
+</tr>
+<tr>
+<td><code>add_rows(rows)</code></td>
+<td>Validates and inserts an iterable in one batch, returning IDs in input order. Example <code>ids = table.add_rows(new_jobs)</code>.</td>
+</tr>
+<tr>
+<td><code>update_row(row_id, changes)</code></td>
+<td>Applies a field mapping by ID. The row-key field is immutable. Returns <code>None</code> and emits <code>data_changed</code> for changed fields. Example <code>table.update_row(&quot;J-42&quot;, {&quot;status&quot;: &quot;Completed&quot;})</code>.</td>
+</tr>
+<tr>
+<td><code>update_rows(changes)</code></td>
+<td>Takes a mapping from IDs to field mappings. Validates all rows before updating. Field events follow the input mapping order.</td>
+</tr>
+<tr>
+<td><code>delete_row(row_id)</code></td>
+<td>Removes a record by ID and returns <code>None</code>. Example <code>table.delete_row(&quot;J-42&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>delete_rows(row_ids)</code></td>
+<td>Validates all IDs before removing them. Repeated IDs count once. Contiguous source ranges are removed from last to first.</td>
+</tr>
+<tr>
+<td><code>clear()</code></td>
+<td>Supersedes a pending load, removes all rows and returns <code>None</code>. Column definitions, sort, search and filters remain configured. Example <code>table.clear()</code>.</td>
+</tr>
+<tr>
+<td><code>row_count(visible=False)</code></td>
+<td>Returns the source count or the number of matching rows. Example <code>count = table.row_count(visible=True)</code>.</td>
+</tr>
+<tr>
+<td><code>set_status(state=&quot;ready&quot;, *, message=None)</code></td>
+<td>Shows <code>&quot;loading&quot;</code> or <code>&quot;error&quot;</code> feedback while retaining displayed rows. <code>&quot;ready&quot;</code> derives the footer from the current records and filters. All changes run on the GUI thread.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h4 id="background-loading" tabindex="-1">Background loading<a class="heading-link" href="#background-loading" aria-label="Link to this section">#</a></h4>
+<p><code>load_async(fetch_rows, *, on_success=None, on_error=None, clear_on_error=False)</code>
+calls <code>fetch_rows()</code> and consumes its iterable on a daemon worker thread. It
+returns the <code>threading.Thread</code> for observing the worker. The worker can finish
+before the Qt event loop delivers the result. Use the callbacks to observe GUI
+completion.</p>
+<ul>
+<li>Call <code>load_async()</code> and <code>cancel_load()</code> on the GUI thread. Create, use and
+close database connections and cursors inside <code>fetch_rows()</code> or its
+generator. Return the same row shapes accepted by <code>set_data()</code>.</li>
+<li>While loading, the footer shows loading status and existing rows stay visible.
+After the GUI applies a result through <code>set_data()</code>, the footer returns to
+ready and <code>on_success(rows)</code> receives independent row dictionaries in source
+order.</li>
+<li>If fetching, iteration or row validation raises an exception, the footer
+shows an error and <code>on_error(error)</code> receives the exception on the GUI thread.
+<code>clear_on_error=True</code> clears the rows before reporting the error. By default
+the previous rows stay visible.</li>
+<li><code>cancel_load()</code> returns <code>None</code>, discards a pending result and restores ready
+status with the current rows. A newer load, <code>set_data()</code>, <code>clear()</code> or widget
+destruction also invalidates a pending result and suppresses its callbacks.
+Cancellation and destruction return immediately. A blocking database call
+may continue until its driver returns.</li>
+</ul>
+<h4 id="cursor-conversion" tabindex="-1">Cursor conversion<a class="heading-link" href="#cursor-conversion" aria-label="Link to this section">#</a></h4>
+<p><code>rows_from_cursor(cursor)</code> fetches the remaining results into a list of plain
+dictionaries. It uses <code>cursor.description</code> to name positional and <code>sqlite3.Row</code>
+values. Mapping results keep their keys. All raw values are preserved, including
+fields used as <code>row_key</code>. An empty result set returns <code>[]</code>. Missing result
+metadata, duplicate result names and positional rows of the wrong width raise
+<code>ValueError</code>. The caller owns and closes the cursor.</p>
+<h4 id="column-helpers" tabindex="-1">Column helpers<a class="heading-link" href="#column-helpers" aria-label="Link to this section">#</a></h4>
+<p><code>TableColumn(key, title=None, width=None, align=None, **options)</code> returns a
+validated <code>ColumnConfig</code>. It accepts the canonical options in the
+<a href="#customisation">customisation guide</a>. It also accepts the following aliases,
+which are available in column mappings as well.</p>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Alias</th>
+<th scope="col">QtDataTable option</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>align</code></td>
+<td><code>alignment</code> with <code>&quot;left&quot;</code>, <code>&quot;center&quot;</code> or <code>&quot;right&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>date_format</code>, <code>datetime_format</code></td>
+<td><code>format</code> for the corresponding column type, using <code>strftime</code> patterns with native Python dates or datetimes.</td>
+</tr>
+<tr>
+<td><code>badge_colors</code></td>
+<td><code>badges</code> for <code>type=&quot;badge&quot;</code>. Each value is a single colour or a <code>(light, dark)</code> pair.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>Column(key)</code> builds a column definition by chaining methods. Pass the builder
+directly in <code>columns</code>. A table reads and validates the definition when it is constructed.</p>
+<ul>
+<li><code>.title(text)</code>, <code>.width(pixels)</code>, <code>.align(alignment)</code>, <code>.hide()</code> and <code>.no_sort()</code>
+configure the heading and presentation.</li>
+<li><code>.text()</code>, <code>.integer(format=None)</code>, <code>.number(format=None)</code>,
+<code>.currency(symbol=&quot;£&quot;, format=None)</code>, <code>.percentage(format=None, percentage_input=&quot;fraction&quot;)</code>,
+<code>.date(fmt=None)</code>, <code>.datetime(fmt=None)</code>, <code>.boolean()</code> and <code>.badge(colors=None)</code>
+choose a type. Numeric types use Python format specifiers such as <code>&quot;,.2f&quot;</code>
+or <code>&quot;.1%&quot;</code>. Set <code>percentage_input=&quot;points&quot;</code> for values such as <code>25</code> representing 25%.</li>
+<li><code>.fmt(func)</code> sets a formatter callable that receives the raw cell value and
+returns a string. Update legacy formatters to take one argument.</li>
+</ul>
+<p>Unsupported CTkDataTable options raise an error naming the option or column
+type. These include <code>metadata</code>, action buttons, progress bars, link styling,
+pill lists, checkbox and combobox configuration, and legacy numeric, currency
+and percentage templates. Use <code>format</code> with a Python format specifier for
+numeric display or a QtDataTable formatter for custom output.</p>
+<h4 id="selection" tabindex="-1">Selection<a class="heading-link" href="#selection" aria-label="Link to this section">#</a></h4>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Method</th>
+<th scope="col">Arguments, return and example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_selected_rows()</code></td>
+<td>Returns deep copies of selected records in display order. Example <code>rows = table.get_selected_rows()</code>.</td>
+</tr>
+<tr>
+<td><code>get_selected_ids()</code></td>
+<td>Returns selected stable IDs in display order. Example <code>ids = table.get_selected_ids()</code>.</td>
+</tr>
+<tr>
+<td><code>clear_selection()</code></td>
+<td>Deselects all rows and returns <code>None</code>. Example <code>table.clear_selection()</code>.</td>
+</tr>
+<tr>
+<td><code>select_row(row_id)</code></td>
+<td>Selects and scrolls to the row. Returns <code>True</code> on success or <code>False</code> when selection is disabled or a filter hides the record. Example <code>found = table.select_row(&quot;J-42&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>copy_selected_rows(*, include_hidden=False, formatted=True)</code></td>
+<td>Copies selected cells as tab-separated rows, quoting embedded tabs and line breaks. Uses displayed row and visual column order. The clipboard is left alone if there are no selected cells in scope.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Sorting preserves selection by record. Filtering a record out removes it from
+selection. Clearing the filter restores the row to view.
+Ctrl+C copies the current cell through Qt. Use Ctrl+Shift+C or the table menu
+to copy selected rows. F2 starts an edit and Escape cancels an edit.</p>
+<h4 id="search-filters-and-sorting" tabindex="-1">Search, filters and sorting<a class="heading-link" href="#search-filters-and-sorting" aria-label="Link to this section">#</a></h4>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Method</th>
+<th scope="col">Arguments, return and example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>search(text)</code></td>
+<td>Immediately applies a case-insensitive substring query to columns with <code>searchable=True</code>, including hidden searchable columns. Matches raw or formatted text. Returns <code>None</code>. Example <code>table.search(&quot;afon&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>clear_search()</code></td>
+<td>Clears the query and returns <code>None</code>. Column filters continue to apply. Example <code>table.clear_search()</code>.</td>
+</tr>
+<tr>
+<td><code>set_filter(column_key, value, *, mode=&quot;exact&quot;)</code></td>
+<td>Matches a raw value by equality, including case for text, or matches a raw or formatted substring with <code>mode=&quot;contains&quot;</code>. Booleans match only booleans. Pass <code>None</code> to clear that column. Returns <code>None</code>. Examples <code>table.set_filter(&quot;status&quot;, &quot;Completed&quot;)</code> and <code>table.set_filter(&quot;status&quot;, None)</code>.</td>
+</tr>
+<tr>
+<td><code>set_null_filter(column_key, *, is_null=True)</code></td>
+<td>Matches absent or <code>None</code> cells. Use <code>is_null=False</code> for present values, including blank strings, zero and False.</td>
+</tr>
+<tr>
+<td><code>set_range_filter(column_key, *, minimum=None, maximum=None)</code></td>
+<td>Matches inclusive numeric or date/time bounds. Supply at least one bound and keep both in the same group. Dates and datetimes use the sort timeline.</td>
+</tr>
+<tr>
+<td><code>clear_filters()</code></td>
+<td>Clears all column filters and returns <code>None</code>. The global query continues to apply. Example <code>table.clear_filters()</code>.</td>
+</tr>
+<tr>
+<td><code>sort_by(column_key, ascending=True)</code></td>
+<td>Sorts by raw values in the requested direction and returns <code>None</code>. Example <code>table.sort_by(&quot;value&quot;, ascending=False)</code>.</td>
+</tr>
+<tr>
+<td><code>clear_sort()</code></td>
+<td>Restores insertion order and returns <code>None</code>. Example <code>table.clear_sort()</code>.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>One filter applies per column. Filters combine with AND, including the global
+query. Pass <code>None</code> to <code>set_filter</code> to clear any predicate on that column. The filter bar parses
+numeric, boolean, and date values for <strong>Equals</strong>. <strong>Contains</strong> accepts text.
+Apply a blank value to remove the current column's filter.</p>
+<p>Mixed columns group values in ascending order as numbers, dates and times,
+booleans, and case-folded text. Descending reverses these groups.
+Missing values, empty strings and NaNs appear at the end in either direction.
+Ties preserve insertion order. Aware datetimes sort by UTC time. Naive
+datetimes sort by wall-clock time on the same timeline and dates represent
+midnight. Use consistent timezone conventions in one column.</p>
+<h4 id="columns-themes-and-export" tabindex="-1">Columns, themes and export<a class="heading-link" href="#columns-themes-and-export" aria-label="Link to this section">#</a></h4>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Method</th>
+<th scope="col">Arguments, return and example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hide_column(column_key)</code></td>
+<td>Hides a column and returns <code>None</code>. Example <code>table.hide_column(&quot;notes&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>show_column(column_key)</code></td>
+<td>Shows a column and returns <code>None</code>. Example <code>table.show_column(&quot;notes&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>set_column_width(column_key, width)</code></td>
+<td>Sets a fixed width in logical pixels at or above the minimum. Returns <code>None</code>. Example <code>table.set_column_width(&quot;status&quot;, 160)</code>.</td>
+</tr>
+<tr>
+<td><code>set_column_delegate(column_key, factory)</code></td>
+<td>Installs a delegate created by <code>factory(view)</code> for this column. Pass <code>None</code> to use the built-in delegate again.</td>
+</tr>
+<tr>
+<td><code>get_column_layout()</code></td>
+<td>Returns a JSON-compatible version 1 snapshot of visual order, sizing, widths and visibility keyed by column key.</td>
+</tr>
+<tr>
+<td><code>restore_column_layout(layout)</code></td>
+<td>Restores known keys in saved order and appends new columns in their current order. Widths respect current minimums. Stretched columns share the current viewport. Store the snapshot in your application.</td>
+</tr>
+<tr>
+<td><code>set_theme(theme)</code></td>
+<td>Applies a theme name or <code>ThemeConfig</code> while keeping the current model and state. Returns <code>None</code>. Example <code>table.set_theme(&quot;dark&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>export_csv(path, *, scope=&quot;all&quot;, include_hidden=False)</code></td>
+<td>Writes UTF-8 CSV with headings and raw values. Accepts a string or path-like object. Returns <code>None</code>. Example <code>table.export_csv(&quot;jobs.csv&quot;, scope=&quot;visible&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>export_excel(path, *, scope=&quot;all&quot;, include_hidden=False)</code></td>
+<td>Writes an XLSX workbook using the <code>excel</code> extra. Accepts the same path and scope arguments as CSV. Returns <code>None</code>. Example <code>table.export_excel(&quot;jobs.xlsx&quot;, include_hidden=True)</code>.</td>
+</tr>
+<tr>
+<td><code>get_export_snapshot(*, scope=&quot;all&quot;, include_hidden=False)</code></td>
+<td>Copies headings and raw cells into an <code>ExportSnapshot</code>. Pass it to a worker and call <code>write_csv(path)</code> or <code>write_excel(path)</code>. Both accept <code>cancelled=event.is_set</code> and raise <code>concurrent.futures.CancelledError</code> when cancelled.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Exports include configured columns in definition order. By default they
+contain only shown columns. Both formats accept <code>&quot;all&quot;</code> for source-order rows
+and <code>&quot;visible&quot;</code> for matching rows in display order. CSV writes missing values
+as empty fields. XLSX writes timezone-aware datetimes as ISO text and applies
+Excel's numeric precision to numeric cells. Excel text cells are literal.
+On success the destination file is replaced.</p>
+<p>Unknown column keys or row IDs raise <code>KeyError</code>. Unsupported settings and
+invalid rows raise <code>TypeError</code> or <code>ValueError</code>. File errors propagate as OS or
+writer errors. An unavailable Excel dependency raises <code>ImportError</code>.</p>
+<h4 id="signals" tabindex="-1">Signals<a class="heading-link" href="#signals" aria-label="Link to this section">#</a></h4>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Signal</th>
+<th scope="col">Arguments and timing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>row_clicked</code></td>
+<td><code>(row_id, row)</code> after a click on a cell.</td>
+</tr>
+<tr>
+<td><code>row_double_clicked</code></td>
+<td><code>(row_id, row)</code> after a double-click on a cell.</td>
+</tr>
+<tr>
+<td><code>selection_changed</code></td>
+<td><code>(ids, rows)</code> when selected membership changes. Lists are in current display order.</td>
+</tr>
+<tr>
+<td><code>selection_ids_changed</code></td>
+<td><code>(ids,)</code> when selected membership changes. Use this to avoid copying selected records.</td>
+</tr>
+<tr>
+<td><code>data_changed</code></td>
+<td><code>(row_id, field_key, old_value, new_value)</code> once per changed field after an edit, <code>update_row()</code> or <code>update_rows()</code>. A previously missing field reports <code>None</code> as its old value.</td>
+</tr>
+<tr>
+<td><code>edit_rejected</code></td>
+<td><code>(row_id, column_key, message)</code> when a cell edit fails validation. The stored value stays intact and the editor keeps the attempted input.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">Python</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="n">table</span><span class="o">.</span><span class="n">data_changed</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="k">lambda</span> <span class="n">ident</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">:</span> <span class="nb">print</span><span class="p">(</span><span class="n">ident</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">))</span>
+</code></pre>
+</div>
+<p>Call table methods on the GUI thread. Listen to <code>data_changed</code> and use
+<code>get_row(row_id)</code> to refresh details when a selected record changes. Defer any
+further model mutation from inside a signal handler with
+<code>QTimer.singleShot(0, callback)</code>.</p>
+<h4 id="public-types" tabindex="-1">Public types<a class="heading-link" href="#public-types" aria-label="Link to this section">#</a></h4>
+<p>The package exports <code>RowId</code>, <code>RowInput</code>, <code>RowData</code>, <code>ColumnLayout</code> and
+<code>ExportSnapshot</code> for typed integrations.</p>
+<p><a href="#customisation">ColumnConfig, BadgeStyle and ThemeConfig</a></p>
+      </section>
+
+      <section class="doc-section">
+<h2 id="examples" tabindex="-1">Examples<a class="heading-link" href="#examples" aria-label="Link to this section">#</a></h2>
+<p>Run any of these files from the project checkout after installation, or expand an example to copy its Python source.</p>
+<details class="example" id="basic-table">
+  <summary>Basic table · Create a window with positional rows.</summary>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">basic_table.py</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">PySide6.QtWidgets</span><span class="w"> </span><span class="kn">import</span> <span class="n">QApplication</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataTable</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+        <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"Name"</span><span class="p">,</span> <span class="s2">"Age"</span><span class="p">,</span> <span class="s2">"Status"</span><span class="p">],</span>
+        <span class="n">data</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">[</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="s2">"Active"</span><span class="p">],</span>
+            <span class="p">[</span><span class="s2">"Bob"</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="s2">"Pending"</span><span class="p">],</span>
+        <span class="p">],</span>
+    <span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">setWindowTitle</span><span class="p">(</span><span class="s2">"QtDataTable"</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">540</span><span class="p">,</span> <span class="mi">280</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+    <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
+</code></pre>
+</div>
+</details>
+<details class="example" id="business-table">
+  <summary>Business table · Display job records with badges, due dates and currency.</summary>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">business_table.py</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">PySide6.QtWidgets</span><span class="w"> </span><span class="kn">import</span> <span class="n">QApplication</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataTable</span>
+
+<span class="n">COLUMNS</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"job"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Job no."</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="mi">105</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"customer"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Customer"</span><span class="p">,</span> <span class="s2">"stretch"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"min_width"</span><span class="p">:</span> <span class="mi">190</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Status"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"badge"</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="mi">134</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"value"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Job value"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"currency"</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="mi">130</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"due"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Due date"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"date"</span><span class="p">,</span> <span class="s2">"format"</span><span class="p">:</span> <span class="s2">"</span><span class="si">%d</span><span class="s2"> %b %Y"</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="mi">135</span><span class="p">},</span>
+    <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"progress"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Progress"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"percentage"</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="mi">92</span><span class="p">},</span>
+<span class="p">]</span>
+
+<span class="n">ROWS</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">{</span>
+        <span class="s2">"job"</span><span class="p">:</span> <span class="n">job</span><span class="p">,</span>
+        <span class="s2">"customer"</span><span class="p">:</span> <span class="n">customer</span><span class="p">,</span>
+        <span class="s2">"status"</span><span class="p">:</span> <span class="n">status</span><span class="p">,</span>
+        <span class="s2">"value"</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="n">value</span><span class="p">),</span>
+        <span class="s2">"due"</span><span class="p">:</span> <span class="n">date</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="n">day</span><span class="p">),</span>
+        <span class="s2">"progress"</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="n">progress</span><span class="p">),</span>
+    <span class="p">}</span>
+    <span class="k">for</span> <span class="n">job</span><span class="p">,</span> <span class="n">customer</span><span class="p">,</span> <span class="n">status</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">day</span><span class="p">,</span> <span class="n">progress</span> <span class="ow">in</span> <span class="p">[</span>
+        <span class="p">(</span><span class="s2">"J-1024"</span><span class="p">,</span> <span class="s2">"Afon Electrical"</span><span class="p">,</span> <span class="s2">"Completed"</span><span class="p">,</span> <span class="s2">"9875.00"</span><span class="p">,</span> <span class="mi">16</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">),</span>
+        <span class="p">(</span><span class="s2">"J-1025"</span><span class="p">,</span> <span class="s2">"Northfield Engineering"</span><span class="p">,</span> <span class="s2">"In Progress"</span><span class="p">,</span> <span class="s2">"14520.50"</span><span class="p">,</span> <span class="mi">23</span><span class="p">,</span> <span class="s2">".65"</span><span class="p">),</span>
+        <span class="p">(</span><span class="s2">"J-1026"</span><span class="p">,</span> <span class="s2">"Meridian Housing"</span><span class="p">,</span> <span class="s2">"Pending"</span><span class="p">,</span> <span class="s2">"2180.00"</span><span class="p">,</span> <span class="mi">26</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">),</span>
+        <span class="p">(</span><span class="s2">"J-1027"</span><span class="p">,</span> <span class="s2">"Penarth Facilities"</span><span class="p">,</span> <span class="s2">"Failed"</span><span class="p">,</span> <span class="s2">"3600.00"</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="s2">".2"</span><span class="p">),</span>
+        <span class="p">(</span><span class="s2">"J-1028"</span><span class="p">,</span> <span class="s2">"Cwm Valley Construction"</span><span class="p">,</span> <span class="s2">"Cancelled"</span><span class="p">,</span> <span class="s2">"11675.25"</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">),</span>
+    <span class="p">]</span>
+<span class="p">]</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="n">COLUMNS</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="n">ROWS</span><span class="p">,</span> <span class="n">row_key</span><span class="o">=</span><span class="s2">"job"</span><span class="p">,</span> <span class="n">alternating_rows</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">setWindowTitle</span><span class="p">(</span><span class="s2">"Job register"</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">920</span><span class="p">,</span> <span class="mi">340</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+    <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
+</code></pre>
+</div>
+</details>
+<details class="example" id="search-filter">
+  <summary>Search and filters · Combine global search with column filters.</summary>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">search_filter.py</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">PySide6.QtWidgets</span><span class="w"> </span><span class="kn">import</span> <span class="n">QApplication</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataTable</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+        <span class="n">columns</span><span class="o">=</span><span class="p">[{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"Customer"</span><span class="p">,</span> <span class="s2">"stretch"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span> <span class="s2">"Region"</span><span class="p">,</span> <span class="s2">"Status"</span><span class="p">],</span>
+        <span class="n">data</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">[</span><span class="s2">"Northfield Engineering"</span><span class="p">,</span> <span class="s2">"Wales"</span><span class="p">,</span> <span class="s2">"Open"</span><span class="p">],</span>
+            <span class="p">[</span><span class="s2">"Afon Electrical"</span><span class="p">,</span> <span class="s2">"Wales"</span><span class="p">,</span> <span class="s2">"Closed"</span><span class="p">],</span>
+            <span class="p">[</span><span class="s2">"Southbank Services"</span><span class="p">,</span> <span class="s2">"England"</span><span class="p">,</span> <span class="s2">"Open"</span><span class="p">],</span>
+        <span class="p">],</span>
+        <span class="n">filterable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">set_filter</span><span class="p">(</span><span class="s2">"Status"</span><span class="p">,</span> <span class="s2">"Open"</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">setWindowTitle</span><span class="p">(</span><span class="s2">"Search and filter customers"</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">660</span><span class="p">,</span> <span class="mi">320</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+    <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
+</code></pre>
+</div>
+</details>
+<details class="example" id="editable-table">
+  <summary>Editable table · Validate edits and show change feedback.</summary>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">editable_table.py</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">PySide6.QtWidgets</span><span class="w"> </span><span class="kn">import</span> <span class="n">QApplication</span><span class="p">,</span> <span class="n">QLabel</span><span class="p">,</span> <span class="n">QVBoxLayout</span><span class="p">,</span> <span class="n">QWidget</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">ColumnConfig</span><span class="p">,</span> <span class="n">DataTable</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">validate_price</span><span class="p">(</span><span class="n">price</span><span class="p">:</span> <span class="n">Decimal</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">return</span> <span class="s2">"Enter a price of zero or more"</span> <span class="k">if</span> <span class="n">price</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">price</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
+    <span class="n">window</span> <span class="o">=</span> <span class="n">QWidget</span><span class="p">()</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">setWindowTitle</span><span class="p">(</span><span class="s2">"Editable quote lines"</span><span class="p">)</span>
+    <span class="n">layout</span> <span class="o">=</span> <span class="n">QVBoxLayout</span><span class="p">(</span><span class="n">window</span><span class="p">)</span>
+    <span class="n">message</span> <span class="o">=</span> <span class="n">QLabel</span><span class="p">(</span><span class="s2">"Double-click a cell or press F2 to edit."</span><span class="p">)</span>
+    <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+        <span class="n">window</span><span class="p">,</span>
+        <span class="n">columns</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"sku"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"SKU"</span><span class="p">,</span> <span class="s2">"editable"</span><span class="p">:</span> <span class="kc">False</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"description"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Description"</span><span class="p">,</span> <span class="s2">"stretch"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
+            <span class="n">ColumnConfig</span><span class="p">(</span><span class="s2">"price"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Unit price"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"currency"</span><span class="p">,</span> <span class="n">validator</span><span class="o">=</span><span class="n">validate_price</span><span class="p">),</span>
+            <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"approved"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Approved"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"boolean"</span><span class="p">},</span>
+        <span class="p">],</span>
+        <span class="n">data</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">{</span>
+                <span class="s2">"sku"</span><span class="p">:</span> <span class="s2">"BR-04"</span><span class="p">,</span>
+                <span class="s2">"description"</span><span class="p">:</span> <span class="s2">"Steel bracket"</span><span class="p">,</span>
+                <span class="s2">"price"</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"4.50"</span><span class="p">),</span>
+                <span class="s2">"approved"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+            <span class="p">},</span>
+            <span class="p">{</span>
+                <span class="s2">"sku"</span><span class="p">:</span> <span class="s2">"FT-18"</span><span class="p">,</span>
+                <span class="s2">"description"</span><span class="p">:</span> <span class="s2">"Fixings pack"</span><span class="p">,</span>
+                <span class="s2">"price"</span><span class="p">:</span> <span class="n">Decimal</span><span class="p">(</span><span class="s2">"12.80"</span><span class="p">),</span>
+                <span class="s2">"approved"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+            <span class="p">},</span>
+        <span class="p">],</span>
+        <span class="n">row_key</span><span class="o">=</span><span class="s2">"sku"</span><span class="p">,</span>
+        <span class="n">editable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">data_changed</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span>
+        <span class="k">lambda</span> <span class="n">sku</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">:</span> <span class="n">message</span><span class="o">.</span><span class="n">setText</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sku</span><span class="si">}</span><span class="s2"> · </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> changed from </span><span class="si">{</span><span class="n">old</span><span class="si">}</span><span class="s2"> to </span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">720</span><span class="p">,</span> <span class="mi">320</span><span class="p">)</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+    <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
+</code></pre>
+</div>
+</details>
+<details class="example" id="theme-showcase">
+  <summary>Theme showcase · Switch themes and density at runtime.</summary>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">theme_showcase.py</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">PySide6.QtWidgets</span><span class="w"> </span><span class="kn">import</span> <span class="n">QApplication</span><span class="p">,</span> <span class="n">QComboBox</span><span class="p">,</span> <span class="n">QVBoxLayout</span><span class="p">,</span> <span class="n">QWidget</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataTable</span><span class="p">,</span> <span class="n">ThemeConfig</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
+    <span class="n">window</span> <span class="o">=</span> <span class="n">QWidget</span><span class="p">()</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">setWindowTitle</span><span class="p">(</span><span class="s2">"QtDataTable themes"</span><span class="p">)</span>
+    <span class="n">layout</span> <span class="o">=</span> <span class="n">QVBoxLayout</span><span class="p">(</span><span class="n">window</span><span class="p">)</span>
+    <span class="n">picker</span> <span class="o">=</span> <span class="n">QComboBox</span><span class="p">()</span>
+    <span class="n">picker</span><span class="o">.</span><span class="n">setAccessibleName</span><span class="p">(</span><span class="s2">"Table theme"</span><span class="p">)</span>
+    <span class="n">picker</span><span class="o">.</span><span class="n">addItems</span><span class="p">([</span><span class="s2">"Auto"</span><span class="p">,</span> <span class="s2">"Light"</span><span class="p">,</span> <span class="s2">"Dark"</span><span class="p">,</span> <span class="s2">"System"</span><span class="p">,</span> <span class="s2">"Compact"</span><span class="p">,</span> <span class="s2">"Custom"</span><span class="p">])</span>
+    <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">picker</span><span class="p">)</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+        <span class="n">window</span><span class="p">,</span>
+        <span class="n">columns</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"team"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Team"</span><span class="p">,</span> <span class="s2">"stretch"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Status"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"badge"</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="mi">160</span><span class="p">},</span>
+        <span class="p">],</span>
+        <span class="n">data</span><span class="o">=</span><span class="p">[[</span><span class="s2">"Engineering"</span><span class="p">,</span> <span class="s2">"Completed"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"Finance"</span><span class="p">,</span> <span class="s2">"Pending"</span><span class="p">],</span> <span class="p">[</span><span class="s2">"Operations"</span><span class="p">,</span> <span class="s2">"In Progress"</span><span class="p">]],</span>
+        <span class="n">alternating_rows</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
+    <span class="n">themes</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">ThemeConfig</span><span class="p">(),</span>
+        <span class="n">ThemeConfig</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"light"</span><span class="p">),</span>
+        <span class="n">ThemeConfig</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"dark"</span><span class="p">),</span>
+        <span class="n">ThemeConfig</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"system"</span><span class="p">),</span>
+        <span class="n">ThemeConfig</span><span class="p">(</span><span class="n">density</span><span class="o">=</span><span class="s2">"compact"</span><span class="p">),</span>
+        <span class="n">ThemeConfig</span><span class="p">(</span>
+            <span class="n">mode</span><span class="o">=</span><span class="s2">"light"</span><span class="p">,</span>
+            <span class="n">header_background</span><span class="o">=</span><span class="s2">"#e0f0ee"</span><span class="p">,</span>
+            <span class="n">selected</span><span class="o">=</span><span class="s2">"#d1ece5"</span><span class="p">,</span>
+            <span class="n">hovered</span><span class="o">=</span><span class="s2">"#edf8f3"</span><span class="p">,</span>
+            <span class="n">density</span><span class="o">=</span><span class="s2">"comfortable"</span><span class="p">,</span>
+            <span class="n">font_size</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">picker</span><span class="o">.</span><span class="n">currentIndexChanged</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="k">lambda</span> <span class="n">index</span><span class="p">:</span> <span class="n">table</span><span class="o">.</span><span class="n">set_theme</span><span class="p">(</span><span class="n">themes</span><span class="p">[</span><span class="n">index</span><span class="p">]))</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">520</span><span class="p">,</span> <span class="mi">320</span><span class="p">)</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+    <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
+</code></pre>
+</div>
+</details>
+<details class="example" id="large-dataset">
+  <summary>Large dataset · Browse 50,000 records.</summary>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">large_dataset.py</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="kn">from</span><span class="w"> </span><span class="nn">random</span><span class="w"> </span><span class="kn">import</span> <span class="n">Random</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">PySide6.QtWidgets</span><span class="w"> </span><span class="kn">import</span> <span class="n">QApplication</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataTable</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
+    <span class="n">random</span> <span class="o">=</span> <span class="n">Random</span><span class="p">(</span><span class="mi">2026</span><span class="p">)</span>
+    <span class="n">statuses</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Completed"</span><span class="p">,</span> <span class="s2">"In Progress"</span><span class="p">,</span> <span class="s2">"Pending"</span><span class="p">,</span> <span class="s2">"Failed"</span><span class="p">,</span> <span class="s2">"Cancelled"</span><span class="p">)</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+        <span class="n">columns</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"job"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Job no."</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"integer"</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="mi">108</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"customer"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Customer"</span><span class="p">,</span> <span class="s2">"stretch"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Status"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"badge"</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="mi">140</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"hours"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Hours"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"number"</span><span class="p">,</span> <span class="s2">"format"</span><span class="p">:</span> <span class="s2">".1f"</span><span class="p">,</span> <span class="s2">"width"</span><span class="p">:</span> <span class="mi">110</span><span class="p">},</span>
+        <span class="p">],</span>
+        <span class="n">data</span><span class="o">=</span><span class="p">(</span>
+            <span class="p">{</span>
+                <span class="s2">"job"</span><span class="p">:</span> <span class="n">row</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span>
+                <span class="s2">"customer"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"Customer </span><span class="si">{</span><span class="n">row</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="mi">2000</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">:</span><span class="s2">04</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="s2">"status"</span><span class="p">:</span> <span class="n">statuses</span><span class="p">[</span><span class="n">row</span> <span class="o">%</span> <span class="nb">len</span><span class="p">(</span><span class="n">statuses</span><span class="p">)],</span>
+                <span class="s2">"hours"</span><span class="p">:</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">18000</span><span class="p">)</span> <span class="o">/</span> <span class="mi">10</span><span class="p">,</span>
+            <span class="p">}</span>
+            <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">50_000</span><span class="p">)</span>
+        <span class="p">),</span>
+        <span class="n">row_key</span><span class="o">=</span><span class="s2">"job"</span><span class="p">,</span>
+        <span class="n">filterable</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">alternating_rows</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">setWindowTitle</span><span class="p">(</span><span class="s2">"50,000 jobs"</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">720</span><span class="p">,</span> <span class="mi">420</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+    <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
+</code></pre>
+</div>
+</details>
+<details class="example" id="worker-fetch">
+  <summary>Worker fetch · Fetch SQLite records in the background and cancel pending loads.</summary>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">worker_fetch.py</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="sd">"""Load a SQLite query with DataTable's background loader."""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">sqlite3</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">closing</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">PySide6.QtWidgets</span><span class="w"> </span><span class="kn">import</span> <span class="n">QApplication</span><span class="p">,</span> <span class="n">QPushButton</span><span class="p">,</span> <span class="n">QVBoxLayout</span><span class="p">,</span> <span class="n">QWidget</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Column</span><span class="p">,</span> <span class="n">DataTable</span><span class="p">,</span> <span class="n">RowData</span><span class="p">,</span> <span class="n">TableColumn</span><span class="p">,</span> <span class="n">rows_from_cursor</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">fetch_jobs</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">RowData</span><span class="p">]:</span>
+    <span class="k">with</span> <span class="n">closing</span><span class="p">(</span><span class="n">sqlite3</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="s2">":memory:"</span><span class="p">))</span> <span class="k">as</span> <span class="n">connection</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">closing</span><span class="p">(</span>
+            <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                <span class="s2">"SELECT 42 AS job_id, 'Afon' AS customer, 'Pending' AS status "</span>
+                <span class="s2">"UNION ALL SELECT 43, 'Meridian', 'Completed'"</span>
+            <span class="p">)</span>
+        <span class="p">)</span> <span class="k">as</span> <span class="n">cursor</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">rows_from_cursor</span><span class="p">(</span><span class="n">cursor</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">JobRegister</span><span class="p">(</span><span class="n">QWidget</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+            <span class="bp">self</span><span class="p">,</span>
+            <span class="n">columns</span><span class="o">=</span><span class="p">[</span>
+                <span class="n">TableColumn</span><span class="p">(</span><span class="s2">"customer"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Customer"</span><span class="p">,</span> <span class="n">stretch</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+                <span class="n">Column</span><span class="p">(</span><span class="s2">"status"</span><span class="p">)</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s2">"Status"</span><span class="p">)</span><span class="o">.</span><span class="n">badge</span><span class="p">(),</span>
+            <span class="p">],</span>
+            <span class="n">row_key</span><span class="o">=</span><span class="s2">"job_id"</span><span class="p">,</span>
+            <span class="n">accessible_name</span><span class="o">=</span><span class="s2">"Job register"</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">reload</span> <span class="o">=</span> <span class="n">QPushButton</span><span class="p">(</span><span class="s2">"Load jobs"</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span>
+        <span class="n">reload</span><span class="o">.</span><span class="n">clicked</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">load</span><span class="p">)</span>
+        <span class="n">cancel</span> <span class="o">=</span> <span class="n">QPushButton</span><span class="p">(</span><span class="s2">"Cancel load"</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span>
+        <span class="n">cancel</span><span class="o">.</span><span class="n">clicked</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">table</span><span class="o">.</span><span class="n">cancel_load</span><span class="p">)</span>
+        <span class="n">layout</span> <span class="o">=</span> <span class="n">QVBoxLayout</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">reload</span><span class="p">)</span>
+        <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">cancel</span><span class="p">)</span>
+        <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">table</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">table</span><span class="o">.</span><span class="n">load_async</span><span class="p">(</span><span class="n">fetch_jobs</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
+    <span class="n">window</span> <span class="o">=</span> <span class="n">JobRegister</span><span class="p">()</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">550</span><span class="p">,</span> <span class="mi">310</span><span class="p">)</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">load</span><span class="p">()</span>
+    <span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">()</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">main</span><span class="p">()</span>
+</code></pre>
+</div>
+</details>
+      </section>
+
+      <section class="doc-section">
+<h2 id="troubleshooting" tabindex="-1">Troubleshooting<a class="heading-link" href="#troubleshooting" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Symptom</th>
+<th scope="col">What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qt reports that a QApplication is required</td>
+<td>Create the QApplication before constructing any widget and keep it alive until the event loop exits.</td>
+</tr>
+<tr>
+<td>Numbers sort alphabetically</td>
+<td>Convert values from strings to native numbers, such as int or Decimal, before loading rows. Convert date strings to date or datetime objects when using typed date columns.</td>
+</tr>
+<tr>
+<td>A record vanishes after editing</td>
+<td>The new value may fall outside the active search or filters. Inspect all rows with get_data() and check the current predicates.</td>
+</tr>
+<tr>
+<td>An editor does not open</td>
+<td>Check the effective editable setting on the column and on the table. The row-key field is read-only in the UI.</td>
+</tr>
+<tr>
+<td>Excel export raises ImportError</td>
+<td>Install the excel extra in the same environment as the application.</td>
+</tr>
+<tr>
+<td>A large search briefly pauses the UI</td>
+<td>Search and sort operate synchronously. For large query-backed applications, consider filtering at the data source.</td>
+</tr>
+</tbody>
+</table>
+</div>
+      </section>
+
+      <footer class="page-footer">
+        <p>QtDataTable is MIT licensed. <a href="https://doc.qt.io/qtforpython-6/commercial/index.html">Qt for Python licensing</a></p>
+      </footer>
+    </main>
+  </div>
+  <a class="button back-top" href="#top" hidden>Back to top ↑</a>
+  <div class="sr-only" id="copy-feedback" role="status"></div>
+</body>
+</html>
