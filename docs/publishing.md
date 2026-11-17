@@ -32,8 +32,8 @@ See [GitHub's publishing source guide](https://docs.github.com/en/pages/getting-
    | Field | Value |
    | --- | --- |
    | PyPI project name | `QtDataTable` |
-   | Owner | Your GitHub username or organisation |
-   | Repository name | The GitHub repository containing these workflows |
+   | Owner | `Harry-g25` |
+   | Repository name | `QtDataTable` |
    | Workflow name | `release.yml` |
    | Environment name | `pypi` |
 
@@ -49,7 +49,7 @@ See [GitHub's publishing source guide](https://docs.github.com/en/pages/getting-
    Commit and push the changes. Run **Checks** in GitHub Actions to preview the
    build and inspect the `python-distributions` artifact.
 2. Create a GitHub release targeting that commit. Use the package version
-   with a `v` prefix as the tag: `v0.1.0` for version `0.1.0`.
+   with a `v` prefix. For version `1.0.0`, use tag `v1.0.0`.
 3. Publish the GitHub release. **Publish to PyPI** checks the tag, runs the
    Windows test matrix, builds the source distribution and wheel, validates
    both with Twine, and tests the installed wheel. It uploads the verified

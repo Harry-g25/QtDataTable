@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 - Reuse a stable sorted order when clearing filters and cache repeated search
   text within a bounded memory budget. Reduce full-row selection overhead.

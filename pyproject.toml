@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "QtDataTable"
-version = "0.1.0"
+version = "1.0.0"
 description = "A reusable, model-view data table widget for PySide6 applications"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,10 +12,15 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = ["PySide6-Essentials>=6.10,<7"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Programming Language :: Python :: 3",
     "Topic :: Software Development :: User Interfaces",
 ]
+
+[project.urls]
+Source = "https://github.com/Harry-g25/QtDataTable"
+Issues = "https://github.com/Harry-g25/QtDataTable/issues"
+Documentation = "https://github.com/Harry-g25/QtDataTable/tree/master/docs"
 
 [project.optional-dependencies]
 dev = [
@@ -31,6 +36,8 @@ benchmark = ["psutil>=5.9"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["qtdatatable", "qtdatatable.*"]
+namespaces = false
 
 [tool.setuptools.package-data]
 qtdatatable = ["py.typed"]

@@ -114,10 +114,13 @@ Run any example from the checkout after installing the package.
 - If an edit is unavailable, check the table and column `editable` settings.
   A configured row-key field is read-only in the UI.
 
-[Documentation website](docs/index.html) ·
-[Getting started](docs/getting-started.md) · [API reference](docs/api-reference.md) ·
-[Customisation](docs/customisation.md) · [Architecture](docs/architecture.md) ·
-[Benchmarks](docs/benchmarks.md) · [Publishing](docs/publishing.md)
+[Getting started](https://github.com/Harry-g25/QtDataTable/blob/master/docs/getting-started.md) ·
+[API reference](https://github.com/Harry-g25/QtDataTable/blob/master/docs/api-reference.md) ·
+[Customisation](https://github.com/Harry-g25/QtDataTable/blob/master/docs/customisation.md) ·
+[Architecture](https://github.com/Harry-g25/QtDataTable/blob/master/docs/architecture.md) ·
+[Benchmarks](https://github.com/Harry-g25/QtDataTable/blob/master/docs/benchmarks.md) ·
+[Publishing](https://github.com/Harry-g25/QtDataTable/blob/master/docs/publishing.md)
 
 QtDataTable is MIT-licensed. PySide6 has its own distribution terms.
-[QtDataTable licence](LICENSE) · [Qt for Python licensing](https://doc.qt.io/qtforpython-6/commercial/index.html)
+[QtDataTable licence](https://github.com/Harry-g25/QtDataTable/blob/master/LICENSE) ·
+[Qt for Python licensing](https://doc.qt.io/qtforpython-6/commercial/index.html)
