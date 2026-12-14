@@ -26,7 +26,7 @@ from qtdatatable import DataTable
 SIZES = (100, 1000, 10_000, 50_000, 100_000)
 COLUMNS = [
     {"key": "id", "title": "Job", "width": 88},
-    {"key": "customer", "stretch": True},
+    {"key": "customer"},
     {"key": "status", "type": "badge", "width": 132},
     {"key": "balance", "type": "currency", "width": 108},
     {"key": "due", "type": "date", "width": 108},
@@ -90,7 +90,12 @@ def measure(size: int, profile: Path | None, width: int = 6) -> dict[str, float]
 
     started = perf_counter()
     table = DataTable(
-        columns=columns, data=rows, row_key="id", alternating_rows=True, selection_mode="multiple"
+        columns=columns,
+        data=rows,
+        row_key="id",
+        alternating_rows=True,
+        selection_mode="multiple",
+        stretch_columns=True,
     )
     metrics["population_ms"] = 1000 * (perf_counter() - started)
     table.resize(*((850, 420) if width == 6 else (1100, 600)))
@@ -117,8 +122,11 @@ def measure(size: int, profile: Path | None, width: int = 6) -> dict[str, float]
         app.processEvents()
         scroll_samples.append(1000 * (perf_counter() - start))
     metrics["scroll_p95_ms"] = sorted(scroll_samples)[37]
-    metrics["select_all_ms"] = 1000 * _seconds(view.selectAll)
+    metrics["select_all_ms"] = 1000 * _seconds(table.select_all)
     table.clear_selection()
+    metrics["select_ids_ms"] = 1000 * _seconds(lambda: table.select_rows(range(size)))
+    table.clear_selection()
+    metrics["read_column_ms"] = 1000 * _seconds(lambda: table.get_column_values("balance"))
     if profile is not None:
         profiler = cProfile.Profile()
         profiler.runcall(table.sort_by, "balance")

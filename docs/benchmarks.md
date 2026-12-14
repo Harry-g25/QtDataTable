@@ -17,6 +17,9 @@ Populate measures validation, copying and widget construction. Paint and
 scroll samples process Qt events. Other timings measure the synchronous call.
 The scroll p95 is the median of the per-run p95 values for 40 sampled jumps.
 Run benchmarks separately from profiling and other CPU-intensive work.
+The customer column fills the space left by fixed-width fields. The harness
+times selecting all matching rows, selecting the same rows by ID and reading
+one raw column separately.
 
 ## Windows 11 results
 

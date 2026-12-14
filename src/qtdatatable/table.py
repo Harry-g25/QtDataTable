@@ -10,6 +10,7 @@ from threading import Event, Thread
 from typing import Any, Literal
 
 from PySide6.QtCore import (
+    QItemSelection,
     QItemSelectionModel,
     QMetaMethod,
     QModelIndex,
@@ -62,7 +63,7 @@ from .loading import (
     LoadSuccess,
     run_load,
 )
-from .model import DataTableModel, RowData, RowId, RowInput
+from .model import DataTableModel, RowData, RowId, RowInput, contiguous_ranges
 from .proxy import DataTableProxyModel
 from .themes import ThemeConfig, ThemeManager, ThemeName
 from .view import TableView
@@ -99,6 +100,7 @@ class DataTable(QWidget):
         show_row_count: bool = False,
         column_menu: bool = True,
         movable_columns: bool = False,
+        stretch_columns: bool = False,
         collapse_filters_at: int | None = None,
     ) -> None:
         app = QApplication.instance()
@@ -126,6 +128,7 @@ class DataTable(QWidget):
             ("show_row_count", show_row_count),
             ("column_menu", column_menu),
             ("movable_columns", movable_columns),
+            ("stretch_columns", stretch_columns),
         ):
             if type(flag) is not bool:
                 raise TypeError(f"{name} must be a bool")
@@ -184,7 +187,7 @@ class DataTable(QWidget):
         header.setSectionsMovable(movable_columns)
         header.setHighlightSections(False)
         header.sectionClicked.connect(self._on_header_click)
-        self._view.configure_columns(self._columns)
+        self._view.configure_columns(stretch_columns=stretch_columns)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -233,7 +236,7 @@ class DataTable(QWidget):
         self._status_label.setWordWrap(True)
         status_layout.addWidget(self._status_label, 1)
         self._clear_matching = QPushButton("Clear search and filters", self._status_bar)
-        self._clear_matching.clicked.connect(self._clear_query_and_filters)
+        self._clear_matching.clicked.connect(self.clear_search_and_filters)
         status_layout.addWidget(self._clear_matching)
         layout.addWidget(self._status_bar)
         self._status_timer = QTimer(self)
@@ -284,7 +287,9 @@ class DataTable(QWidget):
         self._status_message = message
         self._refresh_status()
 
-    def _clear_query_and_filters(self) -> None:
+    def clear_search_and_filters(self) -> None:
+        """Clear the search (including pending input) and all filters in one pass."""
+        self._model.check_thread()
         self._search_timer.stop()
         if self._search_input is not None:
             with QSignalBlocker(self._search_input):
@@ -329,6 +334,13 @@ class DataTable(QWidget):
             clear_sort.setEnabled(self._proxy.sortColumn() >= 0)
         copy = menu.addAction("Copy selected rows", lambda: self.copy_selected_rows())
         copy.setEnabled(self._view.selectionModel().hasSelection())
+        if 0 <= index < len(self._columns):
+            stretch = menu.addAction("Stretch column")
+            stretch.setCheckable(True)
+            stretch.setChecked(self._view.is_stretched(index))
+            stretch.toggled.connect(
+                lambda checked: self.set_column_stretch(self._columns[index].key, checked)
+            )
         visibility = menu.addMenu("Columns")
         shown = sum(not self._view.isColumnHidden(i) for i in range(len(self._columns)))
         for i, column in enumerate(self._columns):
@@ -342,15 +354,15 @@ class DataTable(QWidget):
                     self.show_column(column_key) if checked else self.hide_column(column_key)
                 )
             )
+        menu.addAction("Reset column layout", self.reset_column_layout)
         menu.popup(position)
 
     def copy_selected_rows(self, *, include_hidden: bool = False, formatted: bool = True) -> None:
         """Copy selected rows as tab-separated cells in displayed row and column order."""
         self._model.check_thread()
-        header = self._view.horizontalHeader()
-        indexes = [header.logicalIndex(i) for i in range(len(self._columns))]
         columns = [
-            self._columns[i] for i in indexes if include_hidden or not header.isSectionHidden(i)
+            self._columns[self._column_indexes[key]]
+            for key in self.get_column_keys(visible=not include_hidden)
         ]
         output = StringIO(newline="")
         writer = csv.writer(output, dialect="excel-tab")
@@ -585,6 +597,54 @@ class DataTable(QWidget):
         """Return independent IDs in insertion order or filtered display order."""
         return [self._model.id_at(row) for row in self._source_rows(scope)]
 
+    def has_row(self, row_id: RowId) -> bool:
+        """Check for an ID in the source, including filtered-out records."""
+        self._model.check_thread()
+        return self._model.has_row(row_id)
+
+    def get_cell(self, row_id: RowId, column_key: str, *, formatted: bool = False) -> Any:
+        """Read a single configured field by ID as a raw copy or formatted text."""
+        self._model.check_thread()
+        column = self._columns[self._column_indexes[column_key]]
+        value = self._model.value_at(self._model.position(row_id), column_key)
+        return format_value(value, column) if formatted else deepcopy(value)
+
+    def set_cell(self, row_id: RowId, column_key: str, value: Any) -> None:
+        """Set one configured field using the same programmatic rules as update_row."""
+        self._model.check_thread()
+        column = self._columns[self._column_indexes[column_key]]
+        self.update_row(row_id, {column.key: value})
+
+    def get_column_values(
+        self,
+        column_key: str,
+        scope: Literal["all", "visible"] = "all",
+        *,
+        formatted: bool = False,
+    ) -> list[Any]:
+        """Read one column in source or filtered display order without copying whole rows."""
+        rows = self._source_rows(scope)
+        column = self._columns[self._column_indexes[column_key]]
+        values = (self._model.value_at(row, column_key) for row in rows)
+        if formatted:
+            return [format_value(value, column) for value in values]
+        return [deepcopy(value) for value in values]
+
+    def find_row_ids(
+        self,
+        column_key: str,
+        value: Any,
+        *,
+        mode: Literal["exact", "contains"] = "exact",
+        scope: Literal["all", "visible"] = "all",
+    ) -> list[RowId]:
+        """Find IDs without changing the view. Exact None matches missing and null cells."""
+        rows = self._source_rows(scope)
+        column = self._columns[self._column_indexes[column_key]]
+        if mode not in ("exact", "contains"):
+            raise ValueError("mode must be 'exact' or 'contains'")
+        return self._proxy.matching_ids(rows, column, value, contains=mode == "contains")
+
     def _source_rows(self, scope: str) -> Iterable[int]:
         self._model.check_thread()
         if scope not in ("all", "visible"):
@@ -639,19 +699,73 @@ class DataTable(QWidget):
         self._model.check_thread()
         self._view.clearSelection()
 
+    def select_all(self) -> None:
+        """Select all matching rows when multiple selection is enabled."""
+        self._model.check_thread()
+        if self._view.selectionMode() == QAbstractItemView.SelectionMode.ExtendedSelection:
+            self._view.selectAll()
+
+    def select_rows(self, row_ids: Iterable[RowId], *, replace: bool = True) -> None:
+        """Select a batch by ID, skipping filtered rows. Validate before changing selection."""
+        self._model.check_thread()
+        if type(replace) is not bool:
+            raise TypeError("replace must be a bool")
+        positions = map(self._model.position, row_ids)
+        rows = set(self._proxy.display_rows(positions))
+        mode = self._view.selectionMode()
+        if mode == QAbstractItemView.SelectionMode.NoSelection:
+            return
+        if mode == QAbstractItemView.SelectionMode.SingleSelection:
+            if len(rows) > 1:
+                raise ValueError("Selecting multiple rows requires selection_mode='multiple'")
+            if rows:
+                replace = True
+        selection = QItemSelection()
+        for first, last in contiguous_ranges(sorted(rows)):
+            selection.select(
+                self._proxy.index(first, 0), self._proxy.index(last, len(self._columns) - 1)
+            )
+        flags = QItemSelectionModel.SelectionFlag
+        self._view.selectionModel().select(
+            selection, flags.ClearAndSelect if replace else flags.Select
+        )
+
+    def update_selected_rows(self, changes: Mapping[str, Any]) -> None:
+        """Apply the same field changes to the current selection in one validated batch."""
+        self.update_rows(dict.fromkeys(self.get_selected_ids(), changes))
+
+    def delete_selected_rows(self) -> None:
+        """Remove the current selection using stable IDs in one batch."""
+        self.delete_rows(self.get_selected_ids())
+
+    def _display_index(self, row_id: RowId) -> QModelIndex:
+        source = self._model.index(self._model.position(row_id), 0)
+        index = self._proxy.display_index(source)
+        if not index.isValid():
+            return index
+        header = self._view.horizontalHeader()
+        for visual in range(header.count()):
+            column = header.logicalIndex(visual)
+            if not header.isSectionHidden(column):
+                return index.siblingAtColumn(column)
+        return index
+
+    def scroll_to_row(self, row_id: RowId) -> bool:
+        """Scroll to an ID without changing selection. Return False if filtered out."""
+        self._model.check_thread()
+        index = self._display_index(row_id)
+        if not index.isValid():
+            return False
+        self._view.scrollTo(index)
+        return True
+
     def select_row(self, row_id: RowId) -> bool:
         """Select an existing row. Return False when filtered out or selection is disabled."""
         self._model.check_thread()
-        source_index = self._model.index(self._model.position(row_id), 0)
-        index = self._proxy.display_index(source_index)
+        index = self._display_index(row_id)
         mode = self._view.selectionMode()
         if not index.isValid() or mode == QAbstractItemView.SelectionMode.NoSelection:
             return False
-        header = self._view.horizontalHeader()
-        first_visible = next(
-            (col for col in range(len(self._columns)) if not header.isSectionHidden(col)), 0
-        )
-        index = index.siblingAtColumn(first_visible)
         flags = QItemSelectionModel.SelectionFlag
         command = (
             flags.ClearAndSelect
@@ -803,6 +917,25 @@ class DataTable(QWidget):
             )
             self.sort_by(column.key, ascending)
 
+    def get_column_keys(self, *, visible: bool = False) -> list[str]:
+        """Return keys in visual order, optionally omitting hidden columns."""
+        self._model.check_thread()
+        header = self._view.horizontalHeader()
+        indexes = (header.logicalIndex(i) for i in range(header.count()))
+        return [
+            self._columns[i].key for i in indexes if not visible or not header.isSectionHidden(i)
+        ]
+
+    def is_column_visible(self, column_key: str) -> bool:
+        """Return whether a column is shown in the table."""
+        self._model.check_thread()
+        return not self._view.isColumnHidden(self._column_indexes[column_key])
+
+    def get_column_width(self, column_key: str) -> int:
+        """Return the current width in logical pixels, or the stored width if hidden."""
+        self._model.check_thread()
+        return self._view.column_width(self._column_indexes[column_key])
+
     def hide_column(self, column_key: str) -> None:
         """Hide a column by its key."""
         self._model.check_thread()
@@ -820,6 +953,25 @@ class DataTable(QWidget):
         if type(width) is not int or width < self._columns[index].min_width:
             raise ValueError(f"{column_key}: width must be at least min_width")
         self._view.set_fixed_width(index, width)
+
+    def set_column_stretch(self, column_key: str, enabled: bool = True) -> None:
+        """Stretch one column, overriding a fixed width, or release it for manual resizing."""
+        self._model.check_thread()
+        if type(enabled) is not bool:
+            raise TypeError("enabled must be a bool")
+        self._view.set_stretch(enabled, index=self._column_indexes[column_key])
+
+    def set_stretch_columns(self, enabled: bool = True) -> None:
+        """Stretch all non-fixed columns or return stretched columns to manual resizing."""
+        self._model.check_thread()
+        if type(enabled) is not bool:
+            raise TypeError("enabled must be a bool")
+        self._view.set_stretch(enabled)
+
+    def reset_column_layout(self) -> None:
+        """Restore the original order, visibility and sizing from construction."""
+        self._model.check_thread()
+        self._view.reset_column_layout()
 
     def set_column_delegate(
         self, column_key: str, factory: Callable[[QTableView], QAbstractItemDelegate] | None

@@ -19,6 +19,7 @@ layout.addWidget(
     DataTable(
         parent,
         columns=["Customer", "City"],
+        stretch_columns=True,
         data=[
             ["Afon", "Cardiff"],
             ["Meridian", "Swansea"],
@@ -36,7 +37,8 @@ table = DataTable(columns=["customer", "city"], row_key="id")
 ident = table.add_row({"id": "job-42", "customer": "Afon", "city": "Cardiff"})
 table.row_clicked.connect(lambda row_id, record: print(row_id, record["city"]))
 table.select_row(ident)
-table.update_row(ident, {"city": "Swansea"})
+table.set_cell(ident, "city", "Swansea")
+city = table.get_cell(ident, "city")
 record = table.get_row(ident)
 ```
 
@@ -45,6 +47,11 @@ record for updates and callbacks. Its **source position** is its order in
 `get_data()`. Its **displayed position** changes as you sort or filter. Use
 `get_data("visible")` to read the displayed order. Row numbers, if enabled,
 count from 1 in that current view.
+
+Use `table.get_column_values("city", "visible")` to populate a list from the
+current results. For a bulk action, set `selection_mode="multiple"` and pass
+the IDs from `find_row_ids()` to `select_rows()`. The
+[selection example](../examples/selection_helpers.py) demonstrates the full workflow.
 
 ## Load data from a worker
 

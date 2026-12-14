@@ -5,6 +5,68 @@ from PySide6.QtWidgets import QTableView
 from qtdatatable import DataTable
 
 
+def test_batch_selection_and_actions_use_stable_ids(qtbot):
+    table = DataTable(
+        columns=["name", "status"],
+        row_key="id",
+        data=[
+            {"id": name.lower(), "name": name, "status": "Done" if name == "C" else "New"}
+            for name in "DABC"
+        ],
+        selection_mode="multiple",
+    )
+    qtbot.addWidget(table)
+    table.sort_by("name")
+    table.set_filter("status", "New")
+    changes = []
+    table.selection_ids_changed.connect(changes.append)
+    table.select_rows(iter(["d", "a", "c", "d"]))
+    assert changes == [["a", "d"]]
+    with pytest.raises(KeyError):
+        table.select_rows(["b", "unknown"])
+    assert table.get_selected_ids() == ["a", "d"]
+    table.select_rows(["b"], replace=False)
+    assert table.get_selected_ids() == ["a", "b", "d"]
+    table.select_rows([])
+    assert table.get_selected_ids() == []
+    table.select_all()
+    assert table.get_selected_ids() == ["a", "b", "d"]
+    with pytest.raises(ValueError, match="immutable"):
+        table.update_selected_rows({"id": "new"})
+    table.select_rows(["b", "d"])
+    table.update_selected_rows({"status": "Done"})
+    assert table.get_selected_ids() == []
+    assert table.get_row_ids("visible") == ["a"]
+    assert table.find_row_ids("status", "Done") == ["d", "b", "c"]
+    table.clear_filters()
+    table.select_rows(["b", "d"])
+    table.delete_selected_rows()
+    assert table.get_row_ids("visible") == ["a", "c"]
+    table.delete_selected_rows()
+    assert table.row_count() == 2
+
+
+def test_single_and_disabled_selection_and_scroll(qtbot):
+    for enabled in (True, False):
+        table = DataTable(columns=["x"], data=[[n] for n in range(100)], selectable=enabled)
+        qtbot.addWidget(table)
+        table.resize(400, 220)
+        table.show()
+        table.select_all()
+        assert not table.get_selected_ids()
+        table.select_rows([1])
+        if enabled:
+            with pytest.raises(ValueError, match="multiple"):
+                table.select_rows([1, 2])
+        assert table.scroll_to_row(100)
+        assert table.findChild(QTableView).verticalScrollBar().value() > 0
+        assert table.get_selected_ids() == ([1] if enabled else [])
+        table.set_filter("x", 0)
+        assert not table.scroll_to_row(100)
+        with pytest.raises(KeyError):
+            table.scroll_to_row(999)
+
+
 def test_selection_by_id_through_changes(qtbot):
     table = DataTable(
         columns=["name"],

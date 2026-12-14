@@ -88,6 +88,31 @@ class DataTableProxyModel(QSortFilterProxyModel):
             return map(self._ordering.source_row, rows)
         return map(self.record_row, rows)
 
+    def display_rows(self, source_rows: Iterable[int]) -> Iterator[int]:
+        """Map a batch to visible positions, avoiding Qt indexes when no rows are hidden."""
+        ordered = map(self._ordering.ordered_row, source_rows)
+        if self.rowCount() == self._ordering.rowCount():
+            return ordered
+        indexes = (self.mapFromSource(self._ordering.index(row, 0)) for row in ordered)
+        return (index.row() for index in indexes if index.isValid())
+
+    def matching_ids(
+        self, rows: Iterable[int], column: ColumnConfig, value: Any, *, contains: bool
+    ) -> list[RowId]:
+        """Look up matches over source positions without changing the live filter."""
+        if contains:
+            query = str(value).casefold()
+            return [
+                self._model.id_at(row)
+                for row in rows
+                if _contains(self._model.value_at(row, column.key), column, query)
+            ]
+        return [
+            self._model.id_at(row)
+            for row in rows
+            if _exact_match(self._model.value_at(row, column.key), value)
+        ]
+
     def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
         self._sort_column = column
         self._sort_order = order

@@ -6,6 +6,7 @@ if __name__ == "__main__":
     app = QApplication([])
     table = DataTable(
         columns=["Name", "Age", "Status"],
+        stretch_columns=True,
         data=[
             ["Alice", 30, "Active"],
             ["Bob", 25, "Pending"],

@@ -10,6 +10,85 @@ from PySide6.QtWidgets import QTableView
 from qtdatatable import BadgeStyle, Column, ColumnConfig, DataTable, TableColumn, rows_from_cursor
 
 
+def test_builder_edit_filter_and_search_options(qtbot):
+    table = DataTable(
+        columns=[
+            Column("id").no_search().no_filter().editable(False),
+            Column("units").integer().editable().validate(lambda v: "Negative" if v < 0 else None),
+        ],
+        data=[["secret", 7]],
+        editable=True,
+    )
+    qtbot.addWidget(table)
+    model = table.findChild(QTableView).model()
+    assert not model.flags(model.index(0, 0)) & Qt.ItemFlag.ItemIsEditable
+    with qtbot.waitSignal(table.edit_rejected) as rejected:
+        assert not model.setData(model.index(0, 1), "-2")
+    assert rejected.args == [1, "units", "Negative"]
+    with pytest.raises(ValueError, match="not filterable"):
+        table.set_filter("id", "secret")
+    table.search("secret")
+    assert table.row_count(visible=True) == 0
+
+
+def test_cell_and_column_helpers_read_only_requested_fields(qtbot, monkeypatch):
+    table = DataTable(
+        columns=["id", Column("price").currency(symbol="$").hide(), "active"],
+        row_key="id",
+        data=[
+            {"id": "a", "price": 30, "active": True, "metadata": []},
+            {"id": "b", "price": 10, "active": True},
+            {"id": "c", "active": 1},
+        ],
+    )
+    qtbot.addWidget(table)
+    monkeypatch.setattr(table._model, "snapshot", lambda row: pytest.fail("Copied an entire row"))
+    table.sort_by("price")
+    table.set_filter("active", True)
+    assert table.has_row("c") and not table.has_row("unknown")
+    assert table.get_cell("c", "price") is None
+    assert table.get_cell("a", "price", formatted=True) == "$30.00"
+    assert table.get_column_values("price") == [30, 10, None]
+    assert table.get_column_values("price", "visible", formatted=True) == ["$10.00", "$30.00"]
+    assert table.find_row_ids("active", True, scope="visible") == ["b", "a"]
+    assert table.find_row_ids("active", 1) == ["c"]
+    assert table.find_row_ids("price", None) == ["c"]
+    assert table.find_row_ids("price", "$3", mode="contains") == ["a"]
+    assert table.get_row_ids("visible") == ["b", "a"]
+    with qtbot.waitSignal(table.data_changed) as event:
+        table.set_cell("a", "price", 1)
+    assert event.args == ["a", "price", 30, 1]
+    assert table.get_row_ids("visible") == ["a", "b"]
+    assert table.get_cell("a", "price") == 1
+    with pytest.raises(ValueError, match="immutable"):
+        table.set_cell("a", "id", "other")
+    with pytest.raises(KeyError):
+        table.set_cell("a", "metadata", 10)
+    with pytest.raises(KeyError):
+        table.get_cell("unknown", "price")
+    with pytest.raises(KeyError):
+        table.get_column_values("unknown")
+    with pytest.raises(ValueError, match="scope"):
+        table.get_column_values("price", "bad")
+    with pytest.raises(ValueError, match="mode"):
+        table.find_row_ids("price", 1, mode="bad")
+
+
+def test_clear_search_and_filters_cancels_pending_text_and_keeps_sort(qtbot):
+    table = DataTable(columns=["name"], data=[["Zoe"], ["Alice"]], filterable=True)
+    qtbot.addWidget(table)
+    table.sort_by("name")
+    table.search("Zoe")
+    table.set_filter("name", "Alice")
+    assert table.row_count(visible=True) == 0
+    table._search_input.setText("alice")
+    assert table._search_timer.isActive()
+    table.clear_search_and_filters()
+    assert not table._search_timer.isActive()
+    assert table._search_input.text() == table._filter_input.text() == ""
+    assert table.get_row_ids("visible") == [2, 1]
+
+
 def test_column_helpers_work_with_existing_definitions(qtbot):
     title_column = TableColumn(key="customer", title="Customer", width=220, align="right")
     builder = Column("note").title("Note").width(135).align("center").no_sort().hide().text()

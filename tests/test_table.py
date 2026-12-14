@@ -263,7 +263,14 @@ def test_snapshot_lookup_and_gui_thread_guard(qtbot):
     with pytest.raises(KeyError):
         table.get_row("unknown")
     with ThreadPoolExecutor() as worker:
-        for callback, argument in ((table.add_row, ["other"]), (table.search, "Afon")):
+        for callback, argument in (
+            (table.add_row, ["other"]),
+            (table.search, "Afon"),
+            (table.get_column_values, "name"),
+            (table.set_stretch_columns, True),
+            (table.select_rows, [ident]),
+            (table.update_selected_rows, {"name": "Changed"}),
+        ):
             with pytest.raises(RuntimeError, match="GUI thread"):
                 worker.submit(callback, argument).result()
     assert table.get_row_ids() == [ident]

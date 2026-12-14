@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add table-wide column stretching, runtime sizing controls, header actions
+  and a reset to the original column layout.
+- Add cell and column access, matching ID lookup, batch selection and actions,
+  scrolling by ID and a combined search and filter reset.
+- Extend the column builder with sizing, search, filter and editing options.
+
 ## 1.0.0
 
 - Reuse a stable sorted order when clearing filters and cache repeated search

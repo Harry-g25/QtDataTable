@@ -56,7 +56,7 @@ class TableView(QTableView):
         super().__init__(parent)
         self._columns = columns
         self._minimums = tuple(column.min_width for column in columns)
-        self._stretch = {index for index, column in enumerate(columns) if column.stretch}
+        self._stretch: set[int] = set()
         self._widths = [column.width or max(column.min_width, 128) for column in columns]
         self._resizing = False
         self.hovered_row = -1
@@ -64,18 +64,23 @@ class TableView(QTableView):
         self.viewport().setMouseTracking(True)
         self.setShowGrid(False)
 
-    def configure_columns(self, columns: tuple[ColumnConfig, ...]) -> None:
-        header = self.horizontalHeader()
-        header.setMinimumSectionSize(1)
-        for index, column in enumerate(columns):
-            mode = QHeaderView.ResizeMode.Interactive
-            if column.width is not None or column.stretch:
-                mode = QHeaderView.ResizeMode.Fixed
-            header.setSectionResizeMode(index, mode)
-            header.resizeSection(index, self._widths[index])
-            self.setColumnHidden(index, not column.visible)
-        header.sectionResized.connect(self._section_resized)
-        self._resize_stretched()
+    def configure_columns(self, *, stretch_columns: bool) -> None:
+        self._initial_layout: list[ColumnLayoutEntry] = [
+            {
+                "key": column.key,
+                "width": self._widths[index],
+                "visible": column.visible,
+                "sizing": "fixed"
+                if column.width is not None
+                else ("stretch" if stretch_columns or column.stretch else "interactive"),
+            }
+            for index, column in enumerate(self._columns)
+        ]
+        self.horizontalHeader().sectionResized.connect(self._section_resized)
+        self.reset_column_layout()
+
+    def reset_column_layout(self) -> None:
+        self.restore_column_layout(self._initial_layout)
 
     def _section_resized(self, index: int, previous: int, width: int) -> None:
         if not width:
@@ -112,6 +117,24 @@ class TableView(QTableView):
 
     def apply_visibility(self, index: int, *, visible: bool) -> None:
         self.setColumnHidden(index, not visible)
+        self._resize_stretched()
+
+    def column_width(self, index: int) -> int:
+        return self._widths[index]
+
+    def is_stretched(self, index: int) -> bool:
+        return index in self._stretch
+
+    def set_stretch(self, enabled: bool, *, index: int | None = None) -> None:
+        header = self.horizontalHeader()
+        modes = QHeaderView.ResizeMode
+        for i in range(header.count()) if index is None else (index,):
+            if enabled and (index is not None or header.sectionResizeMode(i) == modes.Interactive):
+                self._stretch.add(i)
+                header.setSectionResizeMode(i, modes.Fixed)
+            elif not enabled and i in self._stretch:
+                self._stretch.remove(i)
+                header.setSectionResizeMode(i, modes.Interactive)
         self._resize_stretched()
 
     def set_fixed_width(self, index: int, width: int) -> None:

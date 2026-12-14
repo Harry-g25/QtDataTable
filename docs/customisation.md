@@ -11,7 +11,7 @@ Pass a dictionary or a `ColumnConfig` instance for each configured column.
 | `type` | Defaults to `"text"`. Controls formatting and the editor. |
 | `width` | Optional fixed width in Qt logical pixels. Without a fixed width or stretch, the user can drag the header edge. |
 | `min_width` | Defaults to 48 logical pixels. Applies to stretched and manually resized columns. |
-| `stretch` | Defaults to `False`. Shares remaining space after other columns and minimum widths are accounted for. Use a fixed width or stretch for each column. |
+| `stretch` | Defaults to `False`. Shares spare space with other stretched columns. Incompatible with a fixed `width` on the same column. |
 | `alignment` | Defaults to right for numbers and left for other values. Choose `"left"`, `"center"`, or `"right"`. |
 | `sortable`, `filterable`, `searchable`, `visible` | Each defaults to `True`. |
 | `editable` | Defaults to `None`, which inherits the table setting. `True` and `False` override it. |
@@ -21,6 +21,22 @@ Pass a dictionary or a `ColumnConfig` instance for each configured column.
 | `badges` | Optional mapping keyed by status text. Values may be `BadgeStyle` instances or dictionaries. |
 | `validator` | Optional callable for parsed edits. Return `None` to accept or a message to reject. Programmatic row input retains its permissive scalar rules. |
 | `formatter` | Optional callable returning display text for nonempty raw values. Choose either `format` or `formatter`. The result also feeds tooltips, search and formatted row copy. |
+
+## Column sizing
+
+Set `stretch_columns=True` on the table to stretch every column without a
+fixed width. Leave it off to choose individual columns with
+`Column("customer").min_width(180).stretch()` or `{"key": "customer", "stretch": True}`.
+For example, in a 700-pixel viewport, a 90-pixel fixed column leaves 610
+pixels. Two stretched columns with minimums of 180 and 110 get 160 extra
+pixels each, ending at 340 and 270. Hidden columns take no space. If the
+minimums exceed the available width, the view scrolls horizontally.
+
+Right-click a header or press Alt+Down to toggle **Stretch column**. Turning
+stretch off leaves the current width and lets the user drag the edge.
+**Reset column layout** restores the original order, sizing and visibility.
+Use `get_column_layout()` and `restore_column_layout()` to preserve user changes
+across sessions.
 
 ## Display formats and editors
 

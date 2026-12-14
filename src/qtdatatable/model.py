@@ -170,6 +170,9 @@ class DataTableModel(QAbstractTableModel):
     def stored_id(self, row: int) -> RowId:
         return self._rows[row].id
 
+    def has_row(self, row_id: RowId) -> bool:
+        return row_id in self._positions
+
     def position(self, row_id: RowId) -> int:
         try:
             position = self._positions[row_id]
@@ -240,7 +243,7 @@ class DataTableModel(QAbstractTableModel):
             columns = sorted(
                 self._column_indexes[key] for key in updates if key in self._column_indexes
             )
-            spans.extend((position, left, right) for left, right in _runs(columns))
+            spans.extend((position, left, right) for left, right in contiguous_ranges(columns))
             events.extend(
                 (deepcopy(record.id), key, deepcopy(record.data.get(key)), deepcopy(new))
                 for key, new in updates.items()
@@ -253,7 +256,7 @@ class DataTableModel(QAbstractTableModel):
             for position, left, right in spans:
                 rows_by_span.setdefault((left, right), []).append(position)
             for (left, right), positions in rows_by_span.items():
-                for first, last in _runs(sorted(positions)):
+                for first, last in contiguous_ranges(sorted(positions)):
                     self.dataChanged.emit(
                         self.index(first, left), self.index(last, right), _CELL_ROLES
                     )
@@ -268,7 +271,7 @@ class DataTableModel(QAbstractTableModel):
         positions = sorted({self.position(row_id) for row_id in row_ids})
         if not positions:
             return
-        runs = list(_runs(positions))
+        runs = list(contiguous_ranges(positions))
         starts = [first for first, _ in runs]
         counts = [0]
         for first, last in runs:
@@ -354,7 +357,8 @@ class DataTableModel(QAbstractTableModel):
         return deepcopy(dict(values))
 
 
-def _runs(positions: list[int]) -> Iterable[tuple[int, int]]:
+def contiguous_ranges(positions: list[int]) -> Iterable[tuple[int, int]]:
+    """Yield inclusive ranges from sorted, distinct row or column positions."""
     if not positions:
         return
     first = last = positions[0]

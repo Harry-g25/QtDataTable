@@ -50,6 +50,7 @@
             <ul>
               <li><a href="#customisation">Customisation</a></li>
               <li><a class="sub-link" href="#column-configuration">Column configuration</a></li>
+              <li><a class="sub-link" href="#column-sizing">Column sizing</a></li>
               <li><a class="sub-link" href="#display-formats-and-editors">Display formats and editors</a></li>
               <li><a class="sub-link" href="#status-badges">Status badges</a></li>
               <li><a class="sub-link" href="#themes">Themes</a></li>
@@ -135,6 +136,7 @@ python examples/basic_table.py
     <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
     <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
         <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"Name"</span><span class="p">,</span> <span class="s2">"Age"</span><span class="p">,</span> <span class="s2">"Status"</span><span class="p">],</span>
+        <span class="n">stretch_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
         <span class="n">data</span><span class="o">=</span><span class="p">[</span>
             <span class="p">[</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="s2">"Active"</span><span class="p">],</span>
             <span class="p">[</span><span class="s2">"Bob"</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="s2">"Pending"</span><span class="p">],</span>
@@ -146,6 +148,7 @@ python examples/basic_table.py
     <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
 </code></pre>
 </div>
+<p>Set <code>stretch_columns=True</code> to fill the available width. See <a href="#column-sizing">column sizing</a> for minimums and fixed widths, or try <a href="#selection-helpers">batch updates by ID</a>.</p>
 <h3 id="add-the-table-to-your-app" tabindex="-1">Add the table to your app<a class="heading-link" href="#add-the-table-to-your-app" aria-label="Link to this section">#</a></h3>
 <p>Reuse your existing QApplication. Pass the parent widget and add the table to its layout.</p>
 <div class="code-card">
@@ -361,7 +364,7 @@ Excel dependency. Cancellation is checked between rows and before replacement.</
 </tr>
 <tr>
 <td><code>stretch</code></td>
-<td>Defaults to <code>False</code>. Shares remaining space after other columns and minimum widths are accounted for. Use a fixed width or stretch for each column.</td>
+<td>Defaults to <code>False</code>. Shares spare space with other stretched columns. Incompatible with a fixed <code>width</code> on the same column.</td>
 </tr>
 <tr>
 <td><code>alignment</code></td>
@@ -402,6 +405,9 @@ Excel dependency. Cancellation is checked between rows and before replacement.</
 </tbody>
 </table>
 </div>
+<h3 id="column-sizing" tabindex="-1">Column sizing<a class="heading-link" href="#column-sizing" aria-label="Link to this section">#</a></h3>
+<p>Set <code>stretch_columns=True</code> on the table to stretch every column without a fixed width. Leave it off to choose individual columns with <code>Column(&quot;customer&quot;).min_width(180).stretch()</code> or <code>{&quot;key&quot;: &quot;customer&quot;, &quot;stretch&quot;: True}</code>. For example, in a 700-pixel viewport, a 90-pixel fixed column leaves 610 pixels. Two stretched columns with minimums of 180 and 110 get 160 extra pixels each, ending at 340 and 270. Hidden columns take no space. If the minimums exceed the available width, the view scrolls horizontally.</p>
+<p>Right-click a header or press Alt+Down to toggle <strong>Stretch column</strong>. Turning stretch off leaves the current width and lets the user drag the edge. <strong>Reset column layout</strong> restores the original order, sizing and visibility. Use <code>get_column_layout()</code> and <code>restore_column_layout()</code> to preserve user changes across sessions.</p>
 <h3 id="display-formats-and-editors" tabindex="-1">Display formats and editors<a class="heading-link" href="#display-formats-and-editors" aria-label="Link to this section">#</a></h3>
 <div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
 <table>
@@ -549,7 +555,7 @@ takes precedence over the constructor row height and density.</p>
 </code></pre>
 </div>
 <h3 id="datatable-constructor" tabindex="-1">DataTable constructor<a class="heading-link" href="#datatable-constructor" aria-label="Link to this section">#</a></h3>
-<p><code>DataTable(parent=None, *, columns, data=(), row_key=None, searchable=True, sortable=True, filterable=False, selectable=True, selection_mode=&quot;single&quot;, editable=False, theme=&quot;auto&quot;, show_row_numbers=False, alternating_rows=False, row_height=None, accessible_name=&quot;Data table&quot;, show_row_count=False, column_menu=True, movable_columns=False, collapse_filters_at=None)</code> constructs a QWidget.</p>
+<p><code>DataTable(parent=None, *, columns, data=(), row_key=None, searchable=True, sortable=True, filterable=False, selectable=True, selection_mode=&quot;single&quot;, editable=False, theme=&quot;auto&quot;, show_row_numbers=False, alternating_rows=False, row_height=None, accessible_name=&quot;Data table&quot;, show_row_count=False, column_menu=True, movable_columns=False, stretch_columns=False, collapse_filters_at=None)</code> constructs a QWidget.</p>
 <div class="table-wrap" role="region" aria-label="Reference table" tabindex="0">
 <table>
 <thead>
@@ -632,6 +638,10 @@ takes precedence over the constructor row height and density.</p>
 <td>Allows users to drag headers to change visual column order.</td>
 </tr>
 <tr>
+<td><code>stretch_columns</code></td>
+<td>When enabled, all columns without a fixed width share the spare viewport width after minimums. The default keeps per-column sizing.</td>
+</tr>
+<tr>
 <td><code>collapse_filters_at</code></td>
 <td>Optional logical-pixel width below which the filter controls open vertically from a Filters button.</td>
 </tr>
@@ -670,6 +680,26 @@ one widget and remain unique across replacements and clears.</p>
 <tr>
 <td><code>get_row_ids(scope=&quot;all&quot;)</code></td>
 <td>Returns stable IDs in insertion order or filtered display order. This also exposes IDs generated by the constructor and <code>set_data()</code>.</td>
+</tr>
+<tr>
+<td><code>has_row(row_id)</code></td>
+<td>Returns whether the ID exists, including filtered-out rows.</td>
+</tr>
+<tr>
+<td><code>get_cell(row_id, column_key, *, formatted=False)</code></td>
+<td>Returns a copy of one raw cell, or its display text. An absent field returns <code>None</code> or formatted <code>&quot;&quot;</code>.</td>
+</tr>
+<tr>
+<td><code>set_cell(row_id, column_key, value)</code></td>
+<td>Updates one configured column using the rules of <code>update_row()</code>. Accepts raw values independently of UI editing permissions and editor validators. The row key stays immutable.</td>
+</tr>
+<tr>
+<td><code>get_column_values(column_key, scope=&quot;all&quot;, *, formatted=False)</code></td>
+<td>Returns a list of raw copies or display strings, including for hidden columns. Use <code>&quot;visible&quot;</code> for filtered display order.</td>
+</tr>
+<tr>
+<td><code>find_row_ids(column_key, value, *, mode=&quot;exact&quot;, scope=&quot;all&quot;)</code></td>
+<td>Returns matching IDs without changing filters or selection. Uses raw equality or <code>&quot;contains&quot;</code> as in <code>set_filter()</code>. Exact <code>None</code> finds absent and null values. Use <code>scope=&quot;visible&quot;</code> to search current results in display order.</td>
 </tr>
 <tr>
 <td><code>add_row(row)</code></td>
@@ -775,6 +805,9 @@ directly in <code>columns</code>. A table reads and validates the definition whe
 <ul>
 <li><code>.title(text)</code>, <code>.width(pixels)</code>, <code>.align(alignment)</code>, <code>.hide()</code> and <code>.no_sort()</code>
 configure the heading and presentation.</li>
+<li><code>.min_width(pixels)</code> sets a lower bound. <code>.stretch()</code> shares spare space and cannot be combined with <code>.width()</code>.</li>
+<li><code>.no_search()</code> excludes the column from global search. <code>.no_filter()</code> disables column filters.</li>
+<li><code>.editable(enabled=True)</code> overrides the editing policy. <code>.validate(func)</code> checks parsed editor values and returns an error message or <code>None</code> to accept.</li>
 <li><code>.text()</code>, <code>.integer(format=None)</code>, <code>.number(format=None)</code>,
 <code>.currency(symbol=&quot;£&quot;, format=None)</code>, <code>.percentage(format=None, percentage_input=&quot;fraction&quot;)</code>,
 <code>.date(fmt=None)</code>, <code>.datetime(fmt=None)</code>, <code>.boolean()</code> and <code>.badge(colors=None)</code>
@@ -813,6 +846,26 @@ numeric display or a QtDataTable formatter for custom output.</p>
 <tr>
 <td><code>select_row(row_id)</code></td>
 <td>Selects and scrolls to the row. Returns <code>True</code> on success or <code>False</code> when selection is disabled or a filter hides the record. Example <code>found = table.select_row(&quot;J-42&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>select_rows(row_ids, *, replace=True)</code></td>
+<td>Replaces selection with the matching IDs in one operation. Skips filtered rows and duplicates. Unknown IDs raise before selection changes. Use <code>replace=False</code> to add in multiple mode. Single mode accepts at most one distinct visible ID.</td>
+</tr>
+<tr>
+<td><code>select_all()</code></td>
+<td>Selects all matching rows in multiple mode. Does nothing in single or disabled mode.</td>
+</tr>
+<tr>
+<td><code>scroll_to_row(row_id)</code></td>
+<td>Scrolls without selecting, even when selection is disabled. Returns <code>False</code> for filtered rows and <code>True</code> otherwise.</td>
+</tr>
+<tr>
+<td><code>update_selected_rows(changes)</code></td>
+<td>Applies one field mapping to every selected ID through <code>update_rows()</code>. The batch uses the selection before any edits.</td>
+</tr>
+<tr>
+<td><code>delete_selected_rows()</code></td>
+<td>Removes all selected records through <code>delete_rows()</code>. An empty selection leaves the data unchanged.</td>
 </tr>
 <tr>
 <td><code>copy_selected_rows(*, include_hidden=False, formatted=True)</code></td>
@@ -860,6 +913,10 @@ to copy selected rows. F2 starts an edit and Escape cancels an edit.</p>
 <td>Clears all column filters and returns <code>None</code>. The global query continues to apply. Example <code>table.clear_filters()</code>.</td>
 </tr>
 <tr>
+<td><code>clear_search_and_filters()</code></td>
+<td>Clears search, pending input and all column filters in one pass. Keeps sorting.</td>
+</tr>
+<tr>
 <td><code>sort_by(column_key, ascending=True)</code></td>
 <td>Sorts by raw values in the requested direction and returns <code>None</code>. Example <code>table.sort_by(&quot;value&quot;, ascending=False)</code>.</td>
 </tr>
@@ -897,6 +954,30 @@ midnight. Use consistent timezone conventions in one column.</p>
 <tr>
 <td><code>show_column(column_key)</code></td>
 <td>Shows a column and returns <code>None</code>. Example <code>table.show_column(&quot;notes&quot;)</code>.</td>
+</tr>
+<tr>
+<td><code>get_column_keys(*, visible=False)</code></td>
+<td>Returns column keys in current visual order. Use <code>visible=True</code> to omit hidden columns.</td>
+</tr>
+<tr>
+<td><code>is_column_visible(column_key)</code></td>
+<td>Returns whether the column is shown.</td>
+</tr>
+<tr>
+<td><code>get_column_width(column_key)</code></td>
+<td>Returns the width in logical pixels. For a hidden column this is the stored width.</td>
+</tr>
+<tr>
+<td><code>set_column_stretch(column_key, enabled=True)</code></td>
+<td>Enables stretch even for a fixed column. Disabling stretch makes a stretched column manually resizable at its current width.</td>
+</tr>
+<tr>
+<td><code>set_stretch_columns(enabled=True)</code></td>
+<td>Enables stretch for all non-fixed columns, including hidden ones, or releases all stretched columns for manual resizing. Fixed widths stay fixed.</td>
+</tr>
+<tr>
+<td><code>reset_column_layout()</code></td>
+<td>Restores the original order, visibility and sizing, including the constructor's stretch settings.</td>
 </tr>
 <tr>
 <td><code>set_column_width(column_key, width)</code></td>
@@ -970,7 +1051,7 @@ writer errors. An unavailable Excel dependency raises <code>ImportError</code>.<
 </tr>
 <tr>
 <td><code>data_changed</code></td>
-<td><code>(row_id, field_key, old_value, new_value)</code> once per changed field after an edit, <code>update_row()</code> or <code>update_rows()</code>. A previously missing field reports <code>None</code> as its old value.</td>
+<td><code>(row_id, field_key, old_value, new_value)</code> once per changed field after an edit or programmatic update, including <code>set_cell()</code> and <code>update_selected_rows()</code>. A previously missing field reports <code>None</code> as its old value.</td>
 </tr>
 <tr>
 <td><code>edit_rejected</code></td>
@@ -1009,6 +1090,7 @@ further model mutation from inside a signal handler with
     <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
     <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
         <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="s2">"Name"</span><span class="p">,</span> <span class="s2">"Age"</span><span class="p">,</span> <span class="s2">"Status"</span><span class="p">],</span>
+        <span class="n">stretch_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
         <span class="n">data</span><span class="o">=</span><span class="p">[</span>
             <span class="p">[</span><span class="s2">"Alice"</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="s2">"Active"</span><span class="p">],</span>
             <span class="p">[</span><span class="s2">"Bob"</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="s2">"Pending"</span><span class="p">],</span>
@@ -1017,6 +1099,63 @@ further model mutation from inside a signal handler with
     <span class="n">table</span><span class="o">.</span><span class="n">setWindowTitle</span><span class="p">(</span><span class="s2">"QtDataTable"</span><span class="p">)</span>
     <span class="n">table</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">540</span><span class="p">,</span> <span class="mi">280</span><span class="p">)</span>
     <span class="n">table</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+    <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
+</code></pre>
+</div>
+</details>
+<details class="example" id="selection-helpers">
+  <summary>Selection helpers · Stretch columns and update matching jobs by ID.</summary>
+<div class="code-card">
+  <div class="code-header"><span class="code-label">selection_helpers.py</span></div>
+  <pre tabindex="0"><code class="highlight"><span class="sd">&quot;&quot;&quot;Select matching jobs and update them together, even after sorting or filtering.&quot;&quot;&quot;</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">PySide6.QtWidgets</span><span class="w"> </span><span class="kn">import</span> <span class="n">QApplication</span><span class="p">,</span> <span class="n">QHBoxLayout</span><span class="p">,</span> <span class="n">QPushButton</span><span class="p">,</span> <span class="n">QVBoxLayout</span><span class="p">,</span> <span class="n">QWidget</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qtdatatable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Column</span><span class="p">,</span> <span class="n">DataTable</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">QApplication</span><span class="p">([])</span>
+    <span class="n">window</span> <span class="o">=</span> <span class="n">QWidget</span><span class="p">()</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">setWindowTitle</span><span class="p">(</span><span class="s2">&quot;Job updates&quot;</span><span class="p">)</span>
+    <span class="n">layout</span> <span class="o">=</span> <span class="n">QVBoxLayout</span><span class="p">(</span><span class="n">window</span><span class="p">)</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">DataTable</span><span class="p">(</span>
+        <span class="n">columns</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">Column</span><span class="p">(</span><span class="s2">&quot;id&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s2">&quot;Job&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">width</span><span class="p">(</span><span class="mi">90</span><span class="p">),</span>
+            <span class="n">Column</span><span class="p">(</span><span class="s2">&quot;customer&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s2">&quot;Customer&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">min_width</span><span class="p">(</span><span class="mi">170</span><span class="p">)</span><span class="o">.</span><span class="n">stretch</span><span class="p">(),</span>
+            <span class="n">Column</span><span class="p">(</span><span class="s2">&quot;status&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s2">&quot;Status&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">min_width</span><span class="p">(</span><span class="mi">120</span><span class="p">)</span><span class="o">.</span><span class="n">stretch</span><span class="p">()</span><span class="o">.</span><span class="n">badge</span><span class="p">(),</span>
+        <span class="p">],</span>
+        <span class="n">row_key</span><span class="o">=</span><span class="s2">&quot;id&quot;</span><span class="p">,</span>
+        <span class="n">data</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="s2">&quot;J-42&quot;</span><span class="p">,</span> <span class="s2">&quot;customer&quot;</span><span class="p">:</span> <span class="s2">&quot;Afon&quot;</span><span class="p">,</span> <span class="s2">&quot;status&quot;</span><span class="p">:</span> <span class="s2">&quot;Pending&quot;</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="s2">&quot;J-43&quot;</span><span class="p">,</span> <span class="s2">&quot;customer&quot;</span><span class="p">:</span> <span class="s2">&quot;Meridian&quot;</span><span class="p">,</span> <span class="s2">&quot;status&quot;</span><span class="p">:</span> <span class="s2">&quot;Completed&quot;</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">&quot;id&quot;</span><span class="p">:</span> <span class="s2">&quot;J-44&quot;</span><span class="p">,</span> <span class="s2">&quot;customer&quot;</span><span class="p">:</span> <span class="s2">&quot;Penarth&quot;</span><span class="p">,</span> <span class="s2">&quot;status&quot;</span><span class="p">:</span> <span class="s2">&quot;Pending&quot;</span><span class="p">},</span>
+        <span class="p">],</span>
+        <span class="n">selection_mode</span><span class="o">=</span><span class="s2">&quot;multiple&quot;</span><span class="p">,</span>
+        <span class="n">show_row_count</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">movable_columns</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">layout</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
+    <span class="n">actions</span> <span class="o">=</span> <span class="n">QHBoxLayout</span><span class="p">()</span>
+    <span class="n">layout</span><span class="o">.</span><span class="n">addLayout</span><span class="p">(</span><span class="n">actions</span><span class="p">)</span>
+    <span class="n">pending</span> <span class="o">=</span> <span class="n">QPushButton</span><span class="p">(</span><span class="s2">&quot;Select pending&quot;</span><span class="p">)</span>
+    <span class="n">complete</span> <span class="o">=</span> <span class="n">QPushButton</span><span class="p">(</span><span class="s2">&quot;Mark completed&quot;</span><span class="p">)</span>
+    <span class="n">complete</span><span class="o">.</span><span class="n">setEnabled</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">reset</span> <span class="o">=</span> <span class="n">QPushButton</span><span class="p">(</span><span class="s2">&quot;Reset columns&quot;</span><span class="p">)</span>
+    <span class="n">actions</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">pending</span><span class="p">)</span>
+    <span class="n">actions</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">complete</span><span class="p">)</span>
+    <span class="n">actions</span><span class="o">.</span><span class="n">addStretch</span><span class="p">()</span>
+    <span class="n">actions</span><span class="o">.</span><span class="n">addWidget</span><span class="p">(</span><span class="n">reset</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">select_pending</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">ids</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">find_row_ids</span><span class="p">(</span><span class="s2">&quot;status&quot;</span><span class="p">,</span> <span class="s2">&quot;Pending&quot;</span><span class="p">,</span> <span class="n">scope</span><span class="o">=</span><span class="s2">&quot;visible&quot;</span><span class="p">)</span>
+        <span class="n">table</span><span class="o">.</span><span class="n">select_rows</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span>
+
+    <span class="n">pending</span><span class="o">.</span><span class="n">clicked</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">select_pending</span><span class="p">)</span>
+    <span class="n">table</span><span class="o">.</span><span class="n">selection_ids_changed</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="k">lambda</span> <span class="n">ids</span><span class="p">:</span> <span class="n">complete</span><span class="o">.</span><span class="n">setEnabled</span><span class="p">(</span><span class="nb">bool</span><span class="p">(</span><span class="n">ids</span><span class="p">)))</span>
+    <span class="n">complete</span><span class="o">.</span><span class="n">clicked</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">table</span><span class="o">.</span><span class="n">update_selected_rows</span><span class="p">({</span><span class="s2">&quot;status&quot;</span><span class="p">:</span> <span class="s2">&quot;Completed&quot;</span><span class="p">}))</span>
+    <span class="n">reset</span><span class="o">.</span><span class="n">clicked</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">reset_column_layout</span><span class="p">)</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">resize</span><span class="p">(</span><span class="mi">640</span><span class="p">,</span> <span class="mi">330</span><span class="p">)</span>
+    <span class="n">window</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
     <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="n">app</span><span class="o">.</span><span class="n">exec</span><span class="p">())</span>
 </code></pre>
 </div>

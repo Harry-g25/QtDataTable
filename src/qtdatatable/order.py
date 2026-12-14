@@ -64,6 +64,9 @@ class RowOrderModel(QAbstractProxyModel):
     def source_row(self, row: int) -> int:
         return row if self._order is None else self._order[row]
 
+    def ordered_row(self, source_row: int) -> int:
+        return source_row if self._order is None else self._positions[source_row]
+
     def rowCount(self, parent: Index = _ROOT) -> int:
         return 0 if parent.isValid() else self._source.rowCount()
 
@@ -86,10 +89,7 @@ class RowOrderModel(QAbstractProxyModel):
     def mapFromSource(self, sourceIndex: Index) -> QModelIndex:
         if not sourceIndex.isValid() or sourceIndex.model() is not self._source:
             return QModelIndex()
-        row = sourceIndex.row()
-        if self._order is not None:
-            row = self._positions[row]
-        return self.createIndex(row, sourceIndex.column())
+        return self.createIndex(self.ordered_row(sourceIndex.row()), sourceIndex.column())
 
     def data(self, index: Index, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         if not index.isValid():

@@ -162,6 +162,16 @@ class Column(Mapping[str, Any]):
         self._options["width"] = pixels
         return self
 
+    def min_width(self, pixels: int) -> "Column":
+        """Set the minimum width for stretching and manual resizing."""
+        self._options["min_width"] = pixels
+        return self
+
+    def stretch(self) -> "Column":
+        """Share spare viewport width with other stretched columns."""
+        self._options["stretch"] = True
+        return self
+
     def align(self, align: Alignment) -> "Column":
         """Align cells left, center or right."""
         self._options["align"] = align
@@ -175,6 +185,26 @@ class Column(Mapping[str, Any]):
     def no_sort(self) -> "Column":
         """Disable sorting on the column."""
         self._options["sortable"] = False
+        return self
+
+    def no_search(self) -> "Column":
+        """Exclude the column from global search."""
+        self._options["searchable"] = False
+        return self
+
+    def no_filter(self) -> "Column":
+        """Disable column filters for this field."""
+        self._options["filterable"] = False
+        return self
+
+    def editable(self, enabled: bool = True) -> "Column":
+        """Override the table's default editing policy for this column."""
+        self._options["editable"] = enabled
+        return self
+
+    def validate(self, func: Callable[[Any], str | None]) -> "Column":
+        """Check parsed editor input. Return an error message or None to accept."""
+        self._options["validator"] = func
         return self
 
     def fmt(self, func: Callable[[Any], str]) -> "Column":
