@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from typing import Any
 
-from PySide6.QtCore import QCoreApplication, QDate, QDateTime, QLocale
+from PySide6.QtCore import QCoreApplication, QDate, QDateTime, QLocale, QTime, QTimeZone
 
 from .columns import NUMERIC_TYPES, BadgeStyle, ColumnConfig
 
@@ -136,8 +136,14 @@ def format_value(value: Any, column: ColumnConfig) -> str:
         return value.strftime(column.format or "%Y-%m-%d")
     if kind == "datetime" and isinstance(value, datetime):
         if column.locale_name and not column.format:
+            # Keep the supplied wall time, as the Python datetime overload does.
+            local_datetime = QDateTime(
+                QDate(value.year, value.month, value.day),
+                QTime(value.hour, value.minute, value.second, value.microsecond // 1000),
+                QTimeZone(QTimeZone.Initialization.LocalTime),
+            )
             return _locale(column.locale_name).toString(
-                QDateTime(value), QLocale.FormatType.ShortFormat
+                local_datetime, QLocale.FormatType.ShortFormat
             )
         return value.strftime(column.format or "%Y-%m-%d %H:%M")
     if kind == "text" and column.format is not None:

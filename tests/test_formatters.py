@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -32,6 +32,13 @@ from qtdatatable.formatters import format_value
 )
 def test_cell_formats(kind, raw, options, expected):
     assert format_value(raw, ColumnConfig("value", type=kind, **options)) == expected
+
+
+@pytest.mark.parametrize("tz", [None, timezone(timedelta(hours=5, minutes=30))])
+def test_localised_datetime_preserves_wall_time(tz):
+    column = ColumnConfig("value", type="datetime", locale_name="de_DE")
+    raw = datetime(2026, 12, 14, 10, 5, tzinfo=tz)
+    assert format_value(raw, column) == "14.12.26 10:05"
 
 
 def test_invalid_format_is_rejected_before_painting(qtbot):
