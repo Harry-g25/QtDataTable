@@ -1,0 +1,15 @@
+{
+  "rows": 10000,
+  "columns": 20,
+  "maximum": {
+    "population_ms": 1200,
+    "scroll_p95_ms": 75,
+    "sort_ms": 150,
+    "cold_search_miss_ms": 800,
+    "warm_search_miss_ms": 150,
+    "async_return_ms": 80,
+    "async_event_gap_ms": 150,
+    "id_menu_ms": 100,
+    "group_ms": 240
+  }
+}

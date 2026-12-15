@@ -1,14 +1,15 @@
 """Load a SQLite query with DataTable's background loader."""
 
 import sqlite3
+from collections.abc import Iterator
 from contextlib import closing
 
 from PySide6.QtWidgets import QApplication, QPushButton, QVBoxLayout, QWidget
 
-from qtdatatable import Column, DataTable, RowData, TableColumn, rows_from_cursor
+from qtdatatable import Column, DataTable, RowData, iter_rows_from_cursor
 
 
-def fetch_jobs() -> list[RowData]:
+def fetch_jobs() -> Iterator[RowData]:
     with closing(sqlite3.connect(":memory:")) as connection:
         with closing(
             connection.execute(
@@ -16,7 +17,7 @@ def fetch_jobs() -> list[RowData]:
                 "UNION ALL SELECT 43, 'Meridian', 'Completed'"
             )
         ) as cursor:
-            return rows_from_cursor(cursor)
+            yield from iter_rows_from_cursor(cursor)
 
 
 class JobRegister(QWidget):
@@ -25,11 +26,12 @@ class JobRegister(QWidget):
         self.table = DataTable(
             self,
             columns=[
-                TableColumn("customer", title="Customer", stretch=True),
+                Column("customer").title("Customer").primary().stretch(),
                 Column("status").title("Status").badge(),
             ],
             row_key="job_id",
             accessible_name="Job register",
+            loading_overlay=True,
         )
         reload = QPushButton("Load jobs", self)
         reload.clicked.connect(self.load)
@@ -41,7 +43,12 @@ class JobRegister(QWidget):
         layout.addWidget(self.table)
 
     def load(self) -> None:
-        self.table.load_async(fetch_jobs)
+        self.table.load_async(
+            fetch_jobs,
+            incremental=True,
+            batch_size=1000,
+            on_complete=lambda n: self.setWindowTitle(f"{n} jobs"),
+        )
 
 
 def main() -> None:

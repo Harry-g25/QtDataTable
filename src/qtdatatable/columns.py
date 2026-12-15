@@ -15,17 +15,49 @@ NUMERIC_TYPES = frozenset({"integer", "number", "currency", "percentage"})
 
 
 @dataclass(frozen=True, slots=True)
+class CellStyle:
+    """Colours and emphasis for a conditional row or cell rule."""
+
+    background: str | None = None
+    foreground: str | None = None
+    bold: bool = False
+
+    def __post_init__(self) -> None:
+        for color in (self.background, self.foreground):
+            if color is not None and not QColor.isValidColorName(color):
+                raise ValueError(f"Invalid colour: {color!r}")
+
+
+Row = Mapping[str, Any]
+Rule = Callable[[Row], CellStyle | None]
+Presentation = Literal[
+    "plain",
+    "progress",
+    "checkbox",
+    "button",
+    "link",
+    "icon",
+    "multiline",
+    "duration",
+    "tags",
+    "thumbnail",
+]
+
+
+@dataclass(frozen=True, slots=True)
 class BadgeStyle:
-    """Override a badge's display label and its light and dark background colours."""
+    """Override the label, foreground and background for light and dark badges."""
 
     label: str | None = None
     background: str | None = None
     dark_background: str | None = None
+    foreground: str | None = None
+    dark_foreground: str | None = None
 
     def __post_init__(self) -> None:
         if self.label is not None and not isinstance(self.label, str):
             raise TypeError("Badge label must be a string")
-        for color in (self.background, self.dark_background):
+        for color in (self.background, self.dark_background, self.foreground, self.dark_foreground):
             if color is not None and (
                 not isinstance(color, str)
                 or not QColor.isValidColorName(color)
@@ -57,7 +89,55 @@ class ColumnConfig:
     validator: Callable[[Any], str | None] | None = None
     formatter: Callable[[Any], str] | None = None
 
+    choices: Mapping[Any, str] = field(default_factory=dict)
+    compute: Callable[[Row], Any] | None = None
+    dependencies: tuple[str, ...] = ()
+    row_validator: Callable[[Any, Row], str | None] | None = None
+    checks: tuple[Callable[[Any], str | None], ...] = ()
+    style: Rule | None = None
+    presentation: Presentation = "plain"
+    action_label: str | None = None
+    primary: bool = False
+    locale_name: str | None = None
+
     def __post_init__(self) -> None:
+        if type(self.primary) is not bool:
+            raise TypeError("primary must be a bool")
+        if self.locale_name is not None and not isinstance(self.locale_name, str):
+            raise TypeError("locale_name must be a string")
+        if self.action_label is not None and not isinstance(self.action_label, str):
+            raise TypeError("action_label must be a string")
+        if self.presentation not in (
+            "plain",
+            "progress",
+            "checkbox",
+            "button",
+            "link",
+            "icon",
+            "multiline",
+            "duration",
+            "tags",
+            "thumbnail",
+        ):
+            raise ValueError("Invalid column presentation")
+        for func in (self.compute, self.style, self.row_validator, *self.checks):
+            if func is not None and not callable(func):
+                raise TypeError(f"{self.key}: expected a callable")
+        if self.compute is not None and (not self.dependencies or self.editable):
+            raise ValueError("Computed columns require dependencies and are read-only")
+        if isinstance(self.dependencies, str) or not all(
+            isinstance(k, str) for k in self.dependencies
+        ):
+            raise TypeError("dependencies must be a sequence of field names")
+        object.__setattr__(self, "dependencies", tuple(self.dependencies))
+        if not isinstance(self.choices, Mapping) or not all(
+            isinstance(label, str) and label and key is not None
+            for key, label in self.choices.items()
+        ):
+            raise ValueError("choices must map non-null values to labels")
+        if len(set(self.choices.values())) != len(self.choices):
+            raise ValueError("Choice labels must be unique")
+        object.__setattr__(self, "choices", MappingProxyType(dict(self.choices)))
         if not isinstance(self.key, str) or not self.key.strip():
             raise ValueError("Column keys must be non-blank strings")
         if self.title is None:
@@ -211,6 +291,105 @@ class Column(Mapping[str, Any]):
         """Format a raw cell value with a one-argument callable returning a string."""
         self._options["formatter"] = func
         return self
+
+    def choices(self, values: Sequence[str] | Mapping[Any, str]) -> "Column":
+        """Restrict input to a sequence of strings or a mapping of stored values to labels."""
+        if isinstance(values, str) or not values:
+            raise ValueError("Supply one or more choices")
+        self._options["choices"] = (
+            dict(values) if isinstance(values, Mapping) else {v: v for v in values}
+        )
+        return self
+
+    def lookup(self, labels: Mapping[Any, str]) -> "Column":
+        """Display foreign key labels while keeping raw IDs for exact filters and export."""
+        return self.choices(labels)
+
+    def computed(self, func: Callable[[Row], Any], *, dependencies: Sequence[str]) -> "Column":
+        """Derive a read-only value from the named fields of a row snapshot."""
+        self._options.update(compute=func, dependencies=dependencies, editable=False)
+        return self
+
+    def validate_row(self, func: Callable[[Any, Row], str | None]) -> "Column":
+        """Validate editor input with the entire candidate row."""
+        self._options["row_validator"] = func
+        return self
+
+    def _check(self, check: Callable[[Any], str | None]) -> "Column":
+        self._options["checks"] = (*self._options.get("checks", ()), check)
+        return self
+
+    def required(self) -> "Column":
+        """Reject blank editor input."""
+        return self._check(lambda v: "Required" if v is None or not str(v).strip() else None)
+
+    def minimum(self, bound: Any) -> "Column":
+        """Require an inclusive lower bound for non-blank input."""
+        return self._check(lambda v: f"Minimum is {bound}" if v is not None and v < bound else None)
+
+    def maximum(self, bound: Any) -> "Column":
+        """Require an inclusive upper bound for non-blank input."""
+        return self._check(lambda v: f"Maximum is {bound}" if v is not None and v > bound else None)
+
+    def max_length(self, limit: int) -> "Column":
+        """Limit the number of characters entered."""
+        return self._check(
+            lambda v: (
+                f"Maximum length is {limit}" if v is not None and len(str(v)) > limit else None
+            )
+        )
+
+    def style(self, rule: Rule) -> "Column":
+        """Set the cell style from a row snapshot."""
+        self._options["style"] = rule
+        return self
+
+    def primary(self) -> "Column":
+        """Emphasise this field in the row."""
+        self._options["primary"] = True
+        return self
+
+    def _display(self, kind: Presentation) -> "Column":
+        self._options["presentation"] = kind
+        return self
+
+    def progress(self, *, percentage_input: Literal["fraction", "points"] = "fraction") -> "Column":
+        """Show a percentage and a progress bar."""
+        return self.percentage(percentage_input=percentage_input)._display("progress")
+
+    def checkbox(self) -> "Column":
+        """Display a boolean tick box. Space toggles editable values."""
+        return self.boolean()._display("checkbox")
+
+    def action(self, label: str) -> "Column":
+        """Paint a button that emits action_triggered with ID and key."""
+        self._options["action_label"] = label
+        return self._display("button")
+
+    def link(self) -> "Column":
+        """Paint a link that emits action_triggered without opening a URL."""
+        return self._display("link")
+
+    def icon(self, symbol: str) -> "Column":
+        """Use a text glyph as an action icon."""
+        self._options["action_label"] = symbol
+        return self._display("icon")
+
+    def multiline(self) -> "Column":
+        """Show and edit multiple lines within the configured row height."""
+        return self._display("multiline")
+
+    def duration(self) -> "Column":
+        """Display whole seconds as hours, minutes and seconds."""
+        return self.integer()._display("duration")
+
+    def tags(self) -> "Column":
+        """Render comma-separated tags."""
+        return self._display("tags")
+
+    def thumbnail(self) -> "Column":
+        """Render a scaled thumbnail from a local file path."""
+        return self._display("thumbnail")
 
     def _typed(self, kind: ColumnType, format_spec: str | None = None) -> "Column":
         self._options.update(type=kind, format=format_spec)

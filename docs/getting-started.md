@@ -1,5 +1,26 @@
 # Getting started
 
+This manual covers QtDataTable 2.0. Use Python 3.11 or newer.
+The basic widget uses PySide6 Essentials, which the package installs.
+The [migration guide](migration.md) explains how to check which version is running.
+
+## Install the package
+
+In an active virtual environment, choose the installation that matches your project.
+
+| Application | Installation |
+| --- | --- |
+| Tables, CSV, SQLite and printing | `python -m pip install "QtDataTable>=2.0,<3"` |
+| Excel workbooks as well | `python -m pip install "QtDataTable[excel]>=2.0,<3"` |
+| pandas and Polars adapters | `python -m pip install "QtDataTable[frames]>=2.0,<3"` |
+| All three file and dataframe integrations | `python -m pip install "QtDataTable[excel,frames]>=2.0,<3"` |
+
+After installing the package, go to [Your first table](#your-first-table).
+The [example gallery](../examples/) includes the complete programs. Copy
+one into a local Python file or use the source checkout below.
+
+## Run from source
+
 Install from the project directory using a virtual environment. On Windows,
 PowerShell can run the environment's Python directly.
 
@@ -9,16 +30,58 @@ python -m venv .venv
 .\.venv\Scripts\python.exe examples/business_table.py
 ```
 
-On macOS and Linux, use `.venv/bin/python` for the last two commands.
+On macOS and Linux, run these commands from the same directory.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev,excel]"
+.venv/bin/python examples/business_table.py
+```
+
+## Your first table
+
+Save this complete program as `first_table.py`. Run it using the virtual
+environment. Sort by Amount, double-click a number to edit it, and enter
+a negative amount to see the validation feedback.
+
+```python
+from decimal import Decimal
+
+from PySide6.QtWidgets import QApplication
+from qtdatatable import Column, DataTable
+
+app = QApplication([])
+table = DataTable(
+    columns=[
+        Column("company").title("Company").primary().stretch(),
+        Column("amount").title("Amount").currency().editable().minimum(0),
+    ],
+    row_key="id",
+    data=[
+        {"id": 1, "company": "Afon", "amount": Decimal("85.20")},
+        {"id": 2, "company": "Meridian", "amount": Decimal("123.50")},
+    ],
+    show_row_count=True,
+    show_changes=True,
+)
+table.show_total("amount")
+table.resize(580, 300)
+table.show()
+app.exec()
+```
+
+## Add the table to your app
 
 Create a `QApplication` before constructing widgets. If your app already has
 one, place a `DataTable` in an existing layout.
 
 ```python
+from qtdatatable import Column, DataTable
+
 layout.addWidget(
     DataTable(
         parent,
-        columns=["Customer", "City"],
+        columns=[Column("Customer").primary(), Column("City")],
         stretch_columns=True,
         data=[
             ["Afon", "Cardiff"],
@@ -53,11 +116,23 @@ current results. For a bulk action, set `selection_mode="multiple"` and pass
 the IDs from `find_row_ids()` to `select_rows()`. The
 [selection example](../examples/selection_helpers.py) demonstrates the full workflow.
 
+## Choose a starting point
+
+Run `python examples/api_table.py` to load JSON from a local demo
+endpoint, then use **Next** to fetch another page. See
+[Load records from HTTP APIs](http-apis.md) for the equivalent call
+with your own URL.
+
+The [job register](../examples/business_table.py) demonstrates a configurable
+ribbon with the filter panel initially closed. Run
+`python examples/sqlite_invoices.py` for a temporary SQLite database and a
+transactional save button. Edit a value with F2 or Return, try an invalid
+amount and use Revert or Save. Closing the example removes its database.
+
 ## Load data from a worker
 
 Call `table.load_async(fetch_jobs)` from the GUI thread. `DataTable` runs the
-query and consumes its results on a worker, then validates and displays the rows
-on the GUI thread. Open and close database resources inside the loader.
+query and validates records on a worker, then updates the model on the GUI thread. Open and close database resources inside the loader.
 
 ```python
 import sqlite3
@@ -113,31 +188,20 @@ specifiers when migrating typed columns. See the [column helper options](api-ref
 
 ## Prepare pandas records
 
-For a pandas source, normalise missing values and common numpy scalar types
-before passing the records to the table. Use unique string column keys that
-match the configured columns.
+Install the optional `frames` extra with `python -m pip install -e ".[frames]"`.
+Use string headings and choose a stable key from the columns. The pandas
+index is excluded. Reset the index into a column first if it carries the ID.
 
 ```python
-from typing import Any
+from qtdatatable import rows_from_pandas, rows_from_polars
 
-import numpy as np
-import pandas as pd
-
-
-def as_table_value(value: Any) -> Any:
-    if isinstance(value, (pd.Timestamp, np.datetime64)):
-        return pd.Timestamp(value).to_pydatetime()
-    if isinstance(value, np.generic):
-        return value.item()
-    return value
-
-
-objects = frame.astype(object)
-records = [
-    {key: as_table_value(value) for key, value in row.items()}
-    for row in objects.where(objects.notna(), None).to_dict("records")
-]
+table.set_data(rows_from_pandas(frame))
+table.set_data(rows_from_polars(polars_frame))
 ```
+
+Choose the line for the dataframe you use. Both adapters yield Python
+records. Convert nested values to displayable scalars or keep them in
+metadata. See [dataframe conversions](api-reference.md#sql-and-dataframes).
 
 ## Write a file from a worker
 

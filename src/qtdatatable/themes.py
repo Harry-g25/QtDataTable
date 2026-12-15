@@ -46,13 +46,24 @@ class ThemeConfig:
     disabled_text: str | None = None
     error_text: str | None = None
     inactive_selected: str | None = None
+    separators: bool = True
+    status_text: str | None = None
 
     def __post_init__(self) -> None:
+        if type(self.separators) is not bool:
+            raise TypeError("separators must be a bool")
         if self.mode not in ("light", "dark", "auto", "system"):
             raise ValueError("theme must be 'auto', 'light', 'dark' or 'system'")
         if self.density not in ("compact", "normal", "comfortable"):
             raise ValueError("density must be 'compact', 'normal' or 'comfortable'")
-        for field in (*_COLOR_FIELDS, "focus", "disabled_text", "error_text", "inactive_selected"):
+        for field in (
+            *_COLOR_FIELDS,
+            "status_text",
+            "focus",
+            "disabled_text",
+            "error_text",
+            "inactive_selected",
+        ):
             color = getattr(self, field)
             if color is not None:
                 if not isinstance(color, str) or not QColor.isValidColorName(color):
@@ -168,7 +179,11 @@ class ThemeManager(QObject):
             *(getattr(self._theme, key) or getattr(base, key) for key in _COLOR_FIELDS)
         )
         self.hovered = QColor(colors.hovered)
-        focus = self._theme.focus or colors.header_text
+        self.separators = self._theme.separators
+        self.border = QColor(colors.border)
+        focus = self._theme.focus or (
+            colors.header_text if mode == "system" else "#90baff" if self.dark else "#245bce"
+        )
         self.focus = QColor(focus)
         inactive = self._theme.inactive_selected
         if inactive is None and mode == "system":
@@ -184,15 +199,31 @@ class ThemeManager(QObject):
         error = self._theme.error_text or (
             colors.text if mode == "system" else ("#ffb4bc" if self.dark else "#a42737")
         )
+        self.error = QColor(error)
         self.cell_padding = self._theme.cell_padding
+        self._view.horizontalHeader().setProperty("inset", self.cell_padding + 3)
+        self._view.horizontalHeader().setProperty("accent", focus)
+        self._view.horizontalHeader().setProperty("divider", colors.border)
+        status = self._theme.status_text or colors.text
+        pad = {"compact": 4, "normal": 6, "comfortable": 8}[self._theme.density]
+        primary = colors.selected if mode == "system" else "#94bfff" if self.dark else "#245bce"
+        on_primary = (
+            colors.selected_text if mode == "system" else "#11213c" if self.dark else "#ffffff"
+        )
         header_padding = self._theme.header_padding
-        control_height = self._theme.control_height or 0
+        control_height = (
+            self._theme.control_height
+            or {"compact": 22, "normal": 24, "comfortable": 26}[self._theme.density]
+        )
         parent = self._host.parentWidget()
         font = QFont(parent.font() if parent is not None else QApplication.font())
         if self._theme.font_family is not None:
             font.setFamily(self._theme.font_family)
         if self._theme.font_size is not None:
             font.setPointSize(self._theme.font_size)
+        digits = QFont.Tag.fromString("tnum")
+        if digits is not None:
+            font.setFeature(digits, 1)
         self._host.setFont(font)
         # Set the header font before polishing section styles, which cache its metrics.
         for widget in self._host.findChildren(QWidget):
@@ -243,10 +274,12 @@ class ThemeManager(QObject):
                 selection-background-color: {colors.selected};
                 selection-color: {colors.selected_text};
             }}
+            QTableView#frozen {{border:none;}}
+            QWidget#loadingOverlay {{background:{colors.header_background}; border:1px solid {colors.border}; border-radius:8px;}}
             QHeaderView::section {{
                 background: {colors.header_background};
                 color: {colors.header_text};
-                padding: {header_padding}px 17px;
+                padding: {header_padding}px {self.cell_padding + 3}px;
                 border: 0;
                 border-right: 1px solid {colors.border};
                 border-bottom: 1px solid {colors.border};
@@ -255,27 +288,59 @@ class ThemeManager(QObject):
                 background: {colors.header_background};
                 border: 1px solid {colors.border};
             }}
-            QLineEdit, QComboBox, QPushButton {{
-                color: {colors.text};
-                background: {colors.background};
-                padding: 5px 8px;
-                border: 1px solid {colors.border};
-                border-radius: 4px;
-                min-height: {control_height}px;
+            QLabel {{color: {colors.text}; background:transparent;}}
+            QLabel#findHint {{background:{colors.alternate};color:{disabled};padding:0 4px;border:1px solid {colors.border};border-radius:4px;}}
+            QWidget#footer {{background:{colors.header_background};}}
+            QWidget#footer QLabel {{color:{status};}}
+            QWidget#footer QLabel#selectedCount {{color:{focus}; font-weight:600;}}
+            QLineEdit {{
+                color:{colors.text}; background:{colors.background};
+                border:1px solid {colors.border}; border-radius:6px;
+                padding:{pad}px 8px; min-height:{control_height}px;
             }}
-            QLineEdit:focus, QComboBox:focus, QPushButton:focus {{
-                border-color: {focus};
+            QComboBox {{
+                background:{colors.background}; color:{colors.text}; border:1px solid {colors.border};
+                padding:{pad}px 22px {pad}px 9px; border-radius:6px; min-height:{control_height}px;
             }}
-            QPushButton:hover, QHeaderView::section:hover {{
-                background: {colors.hovered};
+            QComboBox::drop-down {{border:0; width:22px;}}
+            QComboBox::down-arrow {{image:none;}}
+            QComboBox QAbstractItemView, QMenu {{
+                color:{colors.text}; background:{colors.background}; border:1px solid {colors.border};
+                selection-background-color:{colors.hovered}; selection-color:{colors.text}; padding:4px;
             }}
-            QPushButton:disabled {{
-                color: {disabled};
-                background: {colors.alternate};
+            QComboBox QAbstractItemView::item {{padding:{pad + 2}px 6px;}}
+            QMenu::item {{padding:{pad + 2}px 26px;}}
+            QMenu::item:selected {{background:{colors.hovered};}}
+            QMenu::separator {{height:1px; background:{colors.border}; margin:4px 6px;}}
+            QPushButton {{
+                background:{colors.background}; color:{colors.text}; border:1px solid {colors.border};
+                border-radius:6px; padding:{pad}px 10px; min-height:{control_height}px; font-weight:500;
             }}
-            QLabel[error="true"] {{
-                color: {error};
+            QPushButton#quiet {{background: transparent; border:1px solid transparent;}}
+            QLineEdit:hover,QComboBox:hover,QPushButton:hover,QPushButton#quiet:hover {{background:{colors.hovered};}}
+            QLineEdit:focus,QComboBox:focus,QPushButton:focus,QPushButton#quiet:focus {{border-color:{focus};}}
+            QComboBox:on,QPushButton:pressed,QPushButton:checked {{background:{colors.selected};color:{colors.selected_text};border-color:{focus};}}
+            QPushButton#primary {{background:{primary};color:{on_primary};border-color:{primary};}}
+            QPushButton#primary:hover {{border-color:{colors.text};}}
+            QPushButton#primary:pressed,QPushButton#primary:focus {{border:2px solid {colors.text};padding:{pad - 1}px 9px;}}
+            QTableView QLineEdit,QTableView QComboBox,QTableView QPlainTextEdit {{
+                min-height:0px; padding:0px {self.cell_padding}px; color:{colors.text};
+                background:{colors.background}; border:2px solid {focus}; border-radius:4px;
             }}
+            QTableView QComboBox {{padding-right:22px;}}
+            QLabel[error="true"],QWidget#footer QLabel[error="true"] {{color:{error};}}
+            QPushButton:disabled,QPushButton#quiet:disabled,QComboBox:disabled,QLineEdit:disabled,
+            QLabel:disabled,QMenu::item:disabled,QWidget#footer QLabel:disabled,QWidget#footer QLabel#selectedCount:disabled {{
+                color:{disabled};background:{colors.alternate};
+            }}
+            QScrollBar:vertical {{background:transparent;width:14px;}}
+            QScrollBar:horizontal {{background:transparent;height:14px;}}
+            QScrollBar::handle:vertical {{background:{disabled}; border-radius:3px; margin:2px 4px; min-height:28px;}}
+            QScrollBar::handle:horizontal {{background:{disabled};border-radius:3px;margin:4px 2px;min-width:28px;}}
+            QScrollBar::handle:hover {{background:{focus};}}
+            QScrollBar::handle:pressed {{background:{colors.text};}}
+            QScrollBar::add-line,QScrollBar::sub-line {{width:0px;height:0px;}}
+            QScrollBar::add-page,QScrollBar::sub-page {{background:transparent;}}
             """
         )
         self._view.setPalette(palette)

@@ -7,4 +7,7 @@ __pycache__/
 .ruff_cache/
 build/
 dist/
+.coverage
+coverage.xml
+htmlcov/
 

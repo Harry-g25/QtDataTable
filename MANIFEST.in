@@ -1,5 +1,8 @@
 include CHANGELOG.md
-recursive-include benchmarks *.py
-recursive-include docs *.md
+include docs/.nojekyll
+recursive-include benchmarks *.py *.json
+recursive-include docs *.md *.html *.css *.js
+recursive-include docs/assets *.png *.gif
+recursive-include scripts *.py *.html
 recursive-include examples *.py
 recursive-include tests *.py

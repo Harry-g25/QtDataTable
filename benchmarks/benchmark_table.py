@@ -13,15 +13,16 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, sleep
 from typing import Any
 
 import psutil
 import PySide6
 from PySide6.QtCore import qVersion
-from PySide6.QtWidgets import QApplication, QTableView
+from PySide6.QtWidgets import QApplication, QMenu, QTableView
 
 from qtdatatable import DataTable
+from qtdatatable.menus import populate_values
 
 SIZES = (100, 1000, 10_000, 50_000, 100_000)
 COLUMNS = [
@@ -78,12 +79,16 @@ def _seconds(operation: Callable[[], object]) -> float:
     return perf_counter() - start
 
 
-def measure(size: int, profile: Path | None, width: int = 6) -> dict[str, float]:
+def measure(
+    size: int, profile: Path | None, width: int = 6, progress: bool = False
+) -> dict[str, float]:
     app = QApplication([])
     process = psutil.Process()
     initial_rss = process.memory_info().rss
     started = perf_counter()
     columns, rows = dataset(size, width)
+    if progress:
+        columns[5]["presentation"] = "progress"
     metrics = {"prepare_ms": 1000 * (perf_counter() - started)}
     baseline = process.memory_info().rss
     metrics["input_rss_mib"] = (baseline - initial_rss) / (1024**2)
@@ -136,6 +141,7 @@ def measure(size: int, profile: Path | None, width: int = 6) -> dict[str, float]
     assert table.row_count(visible=True) == size
     metrics["cold_search_miss_ms"] = 1000 * _seconds(lambda: table.search("not-found-no-match"))
     assert table.row_count(visible=True) == 0
+    metrics["search_rss_mib"] = (process.memory_info().rss - baseline) / (1024**2)
     metrics["clear_miss_ms"] = 1000 * _seconds(table.clear_search)
     metrics["search_ms"] = 1000 * _seconds(lambda: table.search("Customer 00"))
     assert table.row_count(visible=True) == (size // 1000) * 100 + min(size % 1000, 100)
@@ -172,6 +178,56 @@ def measure(size: int, profile: Path | None, width: int = 6) -> dict[str, float]
     memory = process.memory_info()
     metrics["final_rss_mib"] = (memory.rss - baseline) / (1024**2)
     metrics["peak_working_set_mib"] = getattr(memory, "peak_wset", memory.rss) / (1024**2)
+    metrics["snapshot_ms"] = 1000 * _seconds(table.get_data)
+    table.clear_sort()
+    for incremental in (False, True):
+        mode = "incremental" if incremental else "atomic"
+        completed: list[int] = []
+        errors: list[Exception] = []
+        started = last = perf_counter()
+        worker = table.load_async(
+            lambda: rows,
+            on_complete=completed.append,
+            on_error=errors.append,
+            incremental=incremental,
+        )
+        longest = 0.0
+        while not completed and not errors:
+            app.processEvents()
+            now = perf_counter()
+            longest = max(longest, now - last)
+            last = now
+            if now - started > 180:
+                raise TimeoutError(mode)
+            sleep(0.001)
+        worker.join()
+        if errors:
+            raise errors[0]
+        assert completed == [size]
+        metrics[mode + "_load_ms"] = 1000 * (last - started)
+        metrics[mode + "_event_gap_ms"] = 1000 * longest
+    finished: list[int] = []
+    table.search_finished.connect(lambda query, count: finished.append(count))
+    started = last = perf_counter()
+    worker = table.search_async("not-found-no-match")
+    metrics["async_return_ms"] = 1000 * (perf_counter() - started)
+    longest = 0.0
+    while not finished:
+        app.processEvents()
+        now = perf_counter()
+        longest = max(longest, now - last)
+        last = now
+        if now - started > 180:
+            raise TimeoutError("async search")
+        sleep(0.001)
+    worker.join()
+    assert finished == [0]
+    metrics["async_search_ms"] = 1000 * (last - started)
+    metrics["async_event_gap_ms"] = 1000 * longest
+    table.clear_search()
+    menu = QMenu(table)
+    metrics["id_menu_ms"] = 1000 * _seconds(lambda: populate_values(table, menu, "id"))
+    metrics["group_ms"] = 1000 * _seconds(lambda: table.group_by("status", subtotal="balance"))
     table.close()
     return metrics
 
@@ -202,9 +258,13 @@ def main() -> None:
     parser.add_argument("--sizes", nargs="+", type=int, default=SIZES)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--width", type=int, default=6)
+    parser.add_argument(
+        "--progress", action="store_true", help="Paint slim bars alongside percentages"
+    )
     parser.add_argument("--platform", default="offscreen")
     parser.add_argument("--profile-sort", type=Path, help="Write cProfile data for one sample")
     parser.add_argument("--sample", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--budgets", type=Path, help="Check median metrics against a JSON budget")
     args = parser.parse_args()
     if args.repeats < 1 or min(args.sizes) < 4 or args.width < len(COLUMNS):
         parser.error("Use positive repeats, at least 4 rows and at least 6 columns")
@@ -212,14 +272,21 @@ def main() -> None:
     if sys.platform == "win32" and args.platform == "offscreen":
         os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ["WINDIR"]) / "Fonts"))
     if args.sample is not None:
-        print(json.dumps(measure(args.sample, args.profile_sort, args.width)))
+        print(json.dumps(measure(args.sample, args.profile_sort, args.width, args.progress)))
     elif args.profile_sort is not None:
         if len(args.sizes) != 1:
             parser.error("--profile-sort requires exactly one size")
-        measure(args.sizes[0], args.profile_sort, args.width)
+        measure(args.sizes[0], args.profile_sort, args.width, args.progress)
     else:
         print(
-            json.dumps({**machine(), "platform": args.platform, "repeats": args.repeats}),
+            json.dumps(
+                {
+                    **machine(),
+                    "platform": args.platform,
+                    "repeats": args.repeats,
+                    "progress": args.progress,
+                }
+            ),
             flush=True,
         )
         for size in args.sizes:
@@ -233,12 +300,25 @@ def main() -> None:
                 "--width",
                 str(args.width),
             ]
+            if args.progress:
+                command.append("--progress")
             runs = [json.loads(subprocess.check_output(command)) for _ in range(args.repeats)]
             medians = {
                 metric: round(statistics.median(run[metric] for run in runs), 3)
                 for metric in runs[0]
             }
             print(json.dumps({"rows": size, "columns": args.width, **medians}), flush=True)
+            if args.budgets:
+                limits = json.loads(args.budgets.read_text(encoding="utf-8"))
+                if (size, args.width) != (limits["rows"], limits["columns"]):
+                    parser.error("Workload differs from the budget file")
+                failures = [
+                    f"{name} {medians[name]} exceeds {limit}"
+                    for name, limit in limits["maximum"].items()
+                    if medians[name] > limit
+                ]
+                if failures:
+                    raise SystemExit("\n".join(failures))
 
 
 if __name__ == "__main__":

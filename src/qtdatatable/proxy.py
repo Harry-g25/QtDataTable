@@ -1,62 +1,65 @@
 """Filter the ordered Qt model while keeping row identity in the source."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from copy import deepcopy
-from dataclasses import dataclass
-from decimal import Decimal, getcontext
+from datetime import date
+from decimal import getcontext
 from locale import LC_TIME, setlocale
 from sys import getsizeof
 from typing import Any
 
-from PySide6.QtCore import QModelIndex, QObject, QSortFilterProxyModel, Qt
+from PySide6.QtCore import QModelIndex, QObject, QSortFilterProxyModel, Qt, Signal
 
 from .columns import ColumnConfig
+from .filters import Expression, Filter, Predicate, compile_filter, needs_display
+from .filters import contains as _contains
+from .filters import exact_match as _exact_match
+from .filters import uses_formatter as _uses_formatter
 from .formatters import format_value
 from .model import DataTableModel, Index, RowId
-from .order import RowOrderModel, SortKey, sort_key
+from .order import RowOrderModel
 
 _SEARCH_CACHE_BUDGET = 32 * 1024**2
 _SEARCH_SEPARATOR = "\0"
-_FILTER_SCALARS = (str, int, float, Decimal, bool)
-_NO_RANGE_KEY: SortKey = (4, 0)
-
-
-@dataclass(frozen=True, slots=True)
-class _NullFilter:
-    is_null: bool
-
-    def accepts(self, value: Any) -> bool:
-        return (value is None) == self.is_null
-
-
-@dataclass(frozen=True, slots=True)
-class _RangeFilter:
-    minimum: SortKey | None
-    maximum: SortKey | None
-    group: int
-
-    def accepts(self, value: Any) -> bool:
-        key = sort_key(value, _NO_RANGE_KEY)
-        return (
-            key[0] == self.group
-            and (self.minimum is None or key >= self.minimum)
-            and (self.maximum is None or key <= self.maximum)
-        )
 
 
 class DataTableProxyModel(QSortFilterProxyModel):
-    def __init__(self, model: DataTableModel, parent: QObject | None = None) -> None:
+    view_changed = Signal()
+
+    def __init__(
+        self,
+        model: DataTableModel,
+        parent: QObject | None = None,
+        *,
+        search_columns: Sequence[str] | None = None,
+        search_cache_bytes: int = _SEARCH_CACHE_BUDGET,
+    ) -> None:
         super().__init__(parent)
         self._model = model
         self._query = ""
+        self.query_text = ""
+        self.columns = {c.key: c for c in model.columns}
+        if type(search_cache_bytes) is not int or search_cache_bytes < 0:
+            raise ValueError("search_cache_bytes must be a non-negative integer")
+        if search_columns is not None:
+            if isinstance(search_columns, (str, bytes)) or not isinstance(search_columns, Sequence):
+                raise TypeError("search_columns must be a sequence of column keys")
+            if (
+                len(set(search_columns)) != len(search_columns)
+                or set(search_columns) - self.columns.keys()
+            ):
+                raise ValueError("Unknown or duplicate search column")
+        self._budget = search_cache_bytes
+        self._formatted: dict[tuple[str, Any], str] = {}
         self._search_fields = tuple(
             (column.key, column if _uses_formatter(column) else None)
             for column in model.columns
-            if column.searchable
+            if column.searchable and (search_columns is None or column.key in search_columns)
         )
-        self._filters: dict[
-            str, tuple[ColumnConfig, Any, str | None] | _NullFilter | _RangeFilter
-        ] = {}
+        self.filters: list[Expression] = []
+        self._tests: list[Predicate] = []
+        self._matches: set[RowId] | None = None
+        self._match_revision = -1
         self._search_cache: dict[RowId, str] = {}
         self._search_cache_bytes = 0
         self._search_context = ("", "")
@@ -117,6 +120,14 @@ class DataTableProxyModel(QSortFilterProxyModel):
         self._sort_column = column
         self._sort_order = order
         self._ordering.set_order(column, order)
+        self.view_changed.emit()
+
+    def set_orders(self, orders: tuple[tuple[int, Qt.SortOrder], ...]) -> None:
+        self._sort_column, self._sort_order = (
+            orders[0] if orders else (-1, Qt.SortOrder.AscendingOrder)
+        )
+        self._ordering.set_orders(orders)
+        self.view_changed.emit()
 
     def sortColumn(self) -> int:
         return getattr(self, "_sort_column", -1)
@@ -131,111 +142,98 @@ class DataTableProxyModel(QSortFilterProxyModel):
             return section + 1 if 0 <= section < self.rowCount() else None
         return super().headerData(section, orientation, role)
 
-    def set_query(self, query: str) -> None:
+    def set_query(self, query: str, matches: set[RowId] | None = None) -> None:
+        self.query_text = query
         query = query.casefold()
-        if query != self._query:
-            self._refresh_search_context()
+        previous = self._search_context
+        self._refresh_search_context()
+        if query != self._query or previous != self._search_context or matches is not None:
             self.beginFilterChange()
             self._query = query
+            self._matches = matches
+            self._match_revision = self._model.revision
             self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        self.view_changed.emit()
 
-    def set_filter(self, column: ColumnConfig, value: Any, *, contains: bool) -> None:
-        key = column.key
-        if value is None and key not in self._filters:
-            return
-        value = deepcopy(value)
-        query = str(value).casefold() if contains and value is not None else None
-        previous = self._filters.get(key)
-        if value is not None and isinstance(previous, tuple):
-            _, old, old_query = previous
-            if (query is not None and query == old_query) or (
-                query is None
-                and old_query is None
-                and type(value) is type(old)
-                and type(value) in _FILTER_SCALARS
-                and repr(value) == repr(old)
-            ):
-                self._filters[key] = (column, value, query)
-                return
+    def set_filters(self, filters: Sequence[Expression], *, clear_search: bool = False) -> None:
+        expressions = deepcopy(list(filters))
+        tests = [compile_filter(f, self.columns) for f in expressions]
         self._refresh_search_context()
         self.beginFilterChange()
-        if value is None:
-            del self._filters[key]
-        else:
-            self._filters[key] = (column, value, query)
+        self.filters = expressions
+        self._tests = tests
+        if clear_search:
+            self._query = self.query_text = ""
+            self._matches = None
         self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        self.view_changed.emit()
+
+    def change_filter(self, key: str, expr: Expression | None) -> None:
+        remaining = [f for f in self.filters if not isinstance(f, Filter) or f.key != key]
+        if expr is not None:
+            remaining.append(expr)
+        self.set_filters(remaining)
+
+    def set_filter(self, column: ColumnConfig, value: Any, *, contains: bool) -> None:
+        self.change_filter(
+            column.key,
+            None
+            if value is None
+            else Filter(column.key, "contains" if contains else "exact", value),
+        )
 
     def set_null_filter(self, column: ColumnConfig, *, is_null: bool) -> None:
-        self._set_predicate(column.key, _NullFilter(is_null))
+        self.change_filter(column.key, Filter(column.key, "null", is_null))
 
     def set_range_filter(self, column: ColumnConfig, minimum: Any, maximum: Any) -> None:
-        lower = sort_key(minimum, _NO_RANGE_KEY) if minimum is not None else None
-        upper = sort_key(maximum, _NO_RANGE_KEY) if maximum is not None else None
-        bounds = [key for key in (lower, upper) if key is not None]
-        if not bounds or any(key[0] not in (0, 1) or key[0] != bounds[0][0] for key in bounds):
-            raise ValueError("Provide at least one bound from a single numeric or date/time group")
-        if lower is not None and upper is not None and lower > upper:
-            raise ValueError("minimum must be less than or equal to maximum")
-        self._set_predicate(column.key, _RangeFilter(lower, upper, bounds[0][0]))
-
-    def _set_predicate(self, key: str, predicate: _NullFilter | _RangeFilter) -> None:
-        if self._filters.get(key) != predicate:
-            self._refresh_search_context()
-            self.beginFilterChange()
-            self._filters[key] = predicate
-            self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        self.change_filter(column.key, Filter(column.key, "range", minimum, maximum))
 
     def filter_count(self) -> int:
-        return len(self._filters)
+        return len(self.filters)
 
     def filter_input(self, key: str) -> tuple[str, str, str]:
-        active = self._filters.get(key)
-        if isinstance(active, _NullFilter):
-            return (
-                "",
-                "contains",
-                "Missing values filter active"
-                if active.is_null
-                else "Present values filter active",
-            )
-        if isinstance(active, _RangeFilter):
-            return "", "contains", "Range filter active"
-        if active is None:
-            return "", "contains", "Filter value"
-        _, value, query = active
-        return str(value), "contains" if query is not None else "exact", "Filter value"
+        for active in self.filters:
+            if isinstance(active, Filter) and active.key == key:
+                if active.op in ("exact", "contains"):
+                    return str(active.value), active.op, "Filter value"
+                if active.op == "range":
+                    if active.maximum is None:
+                        return str(active.value), "min", "Minimum"
+                    if active.value is None:
+                        return str(active.maximum), "max", "Maximum"
+                return "", "contains", f"{active.op.title()} filter active"
+        return "", "contains", "Filter value"
 
     def clear_filters(self) -> None:
-        if self._filters:
-            self._refresh_search_context()
-            self.beginFilterChange()
-            self._filters.clear()
-            self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        self.set_filters([])
 
     def clear_query_and_filters(self) -> None:
-        if self._query or self._filters:
-            self.beginFilterChange()
-            self._query = ""
-            self._filters.clear()
-            self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        self.set_filters([], clear_search=True)
 
     def filterAcceptsRow(self, source_row: int, source_parent: Index) -> bool:
-        if not self._query and not self._filters:
+        if not self._query and not self._tests:
             return True
-        source_row = self._ordering.source_row(source_row)
-        for key, active in self._filters.items():
-            value = self._model.value_at(source_row, key)
-            if not isinstance(active, tuple):
-                if not active.accepts(value):
+        row = self._ordering.source_row(source_row)
+        if self._tests:
+            fields = self._model.fields_at(row)
+            for test in self._tests:
+                if not test(fields):
                     return False
-                continue
-            column, expected, query = active
-            if query is not None:
-                if not _contains(value, column, query):
-                    return False
-            elif not _exact_match(value, expected):
-                return False
-        return not self._query or self._search_row(source_row)
+        if self._matches is not None and self._match_revision == self._model.revision:
+            return self._model.stored_id(row) in self._matches
+        return not self._query or self._search_row(row)
+
+    def search_snapshot(self, rows: range) -> tuple[tuple[RowId, tuple[str, ...]], ...]:
+        # Run application formatters on the GUI thread and share only immutable text.
+        def cells(row: int) -> Iterator[str]:
+            for key, column in self._search_fields:
+                value = self._model.value_at(row, key)
+                if value is not None:
+                    yield str(value)
+                    if column is not None and needs_display(value, column):
+                        yield format_value(value, column)
+
+        return tuple((self._model.id_at(i), tuple(cells(i))) for i in rows)
 
     def _search_row(self, row: int) -> bool:
         query = self._query
@@ -248,7 +246,7 @@ class DataTableProxyModel(QSortFilterProxyModel):
         cached = self._search_cache.get(ident)
         if cached is not None:
             return query in cached
-        collect = self._search_cache_bytes < _SEARCH_CACHE_BUDGET
+        collect = self._search_cache_bytes < self._budget
         texts = []
         for key, column in self._search_fields:
             value = fields.get(key)
@@ -259,8 +257,24 @@ class DataTableProxyModel(QSortFilterProxyModel):
                 return True
             if collect:
                 texts.append(raw)
-            if column is not None:
-                formatted = format_value(value, column).casefold()
+            if column is not None and needs_display(value, column):
+                cacheable = (
+                    collect
+                    and column.formatter is None
+                    and (
+                        (column.type == "date" and type(value) is date)
+                        or (column.type == "badge" and type(value) is str)
+                    )
+                )
+                token = (key, value)
+                formatted = self._formatted.get(token) if cacheable else None
+                if formatted is None:
+                    formatted = format_value(value, column).casefold()
+                    if cacheable and len(self._formatted) < 1024:
+                        cost = _cache_size(formatted) + getsizeof(value) + 64
+                        if self._search_cache_bytes + cost <= self._budget:
+                            self._formatted[token] = formatted
+                            self._search_cache_bytes += cost
                 if query in formatted:
                     return True
                 if collect and formatted != raw:
@@ -268,7 +282,7 @@ class DataTableProxyModel(QSortFilterProxyModel):
         if collect:
             corpus = _SEARCH_SEPARATOR.join(texts)
             size = _cache_size(corpus)
-            if self._search_cache_bytes + size <= _SEARCH_CACHE_BUDGET:
+            if self._search_cache_bytes + size <= self._budget:
                 self._search_cache[ident] = corpus
                 self._search_cache_bytes += size
         return False
@@ -280,6 +294,8 @@ class DataTableProxyModel(QSortFilterProxyModel):
             self._search_context = context
 
     def _clear_search_cache(self) -> None:
+        self._formatted.clear()
+        self._matches = None
         self._search_cache.clear()
         self._search_cache_bytes = 0
 
@@ -310,33 +326,3 @@ class DataTableProxyModel(QSortFilterProxyModel):
 def _cache_size(text: str) -> int:
     # Budget the string plus an allowance for its dictionary slot.
     return getsizeof(text) + 80
-
-
-def _exact_match(value: Any, expected: Any) -> bool:
-    if isinstance(value, bool) != isinstance(expected, bool):
-        return False
-    if isinstance(value, Decimal) and value.is_nan():
-        return False
-    if isinstance(expected, Decimal) and expected.is_nan():
-        return False
-    if isinstance(value, float) and isinstance(expected, Decimal):
-        return Decimal(str(value)) == expected
-    if isinstance(expected, float) and isinstance(value, Decimal):
-        return Decimal(str(expected)) == value
-    return bool(value == expected)
-
-
-def _uses_formatter(column: ColumnConfig) -> bool:
-    return column.type != "text" or column.format is not None or column.formatter is not None
-
-
-def _contains(value: Any, column: ColumnConfig | None, query: str) -> bool:
-    if value is None:
-        return False
-    if query in str(value).casefold():
-        return True
-    return (
-        column is not None
-        and _uses_formatter(column)
-        and query in format_value(value, column).casefold()
-    )

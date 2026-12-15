@@ -1,20 +1,24 @@
 """A reusable QWidget that configures a model-backed Qt table."""
 
 import csv
+import json
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import closing
 from copy import deepcopy
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from io import StringIO
+from queue import Empty, Queue
 from threading import Event, Thread
 from typing import Any, Literal
 
 from PySide6.QtCore import (
     QItemSelection,
     QItemSelectionModel,
-    QMetaMethod,
     QModelIndex,
     QPoint,
+    QSettings,
     QSignalBlocker,
     Qt,
     QThread,
@@ -27,44 +31,63 @@ from PySide6.QtWidgets import (
     QAbstractItemDelegate,
     QAbstractItemView,
     QApplication,
-    QBoxLayout,
-    QComboBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QLineEdit,
     QMenu,
     QPushButton,
-    QSizePolicy,
     QTableView,
-    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 
+from . import cells
+from .api import ApiPagination, JsonApiPageSource, JsonApiSource, MapRow, QueryParams
 from .columns import (
     ColumnConfig,
     ColumnDefinition,
     ColumnLayout,
     ColumnLayoutEntry,
+    Rule,
     normalize_columns,
 )
+from .controls import DEFAULT_RIBBON, Controls, RibbonItem
+from .database import Converters, Factory, Params, Query, infer_columns
 from .delegates import DataTableDelegate
-from .editing import parse_input
 from .exporters import ExportPath, ExportSnapshot, write_csv, write_excel
+from .filters import Expression, Filter, FilterGroup, compile_filter, decode, encode
 from .formatters import format_value
+from .importers import append_file, read_csv, read_excel
 from .loading import (
+    Batch,
+    ConflictPolicy,
     FetchRows,
+    LoadConflictError,
     LoadError,
     LoadRequest,
     LoadResult,
     LoadSignals,
     LoadState,
     LoadSuccess,
+    finish_load,
+    receive_batch,
     run_load,
 )
-from .model import DataTableModel, RowData, RowId, RowInput, contiguous_ranges
+from .menus import open_column_menu, populate_columns
+from .model import (
+    Changes,
+    DataTableModel,
+    PreparedRows,
+    RowData,
+    RowId,
+    RowInput,
+    contiguous_ranges,
+)
+from .panels import FrozenView, GroupPanel, LoadingOverlay
+from .preferences import Preferences
 from .proxy import DataTableProxyModel
+from .selection import selected_source_rows, selection_changed
+from .sources import PageController
 from .themes import ThemeConfig, ThemeManager, ThemeName
 from .view import TableView
 
@@ -76,6 +99,16 @@ class DataTable(QWidget):
     row_double_clicked = Signal(object, object)
     selection_changed = Signal(object, object)
     selection_ids_changed = Signal(object)
+    cell_clicked = Signal(object, str)
+    cell_double_clicked = Signal(object, str)
+    action_triggered = Signal(object, str)
+    data_edited = Signal(object, str, object, object)
+    load_completed = Signal(int)
+    load_progress = Signal(int)
+    load_conflict = Signal(object)
+    changes_changed = Signal(int)
+    search_finished = Signal(str, int)
+    _loading_changed = Signal()
     data_changed = Signal(object, str, object, object)
     edit_rejected = Signal(object, str, str)
 
@@ -87,17 +120,24 @@ class DataTable(QWidget):
         data: Iterable[RowInput] = (),
         row_key: str | None = None,
         searchable: bool = True,
+        search_columns: Sequence[str] | None = None,
+        search_cache_bytes: int = 32 * 1024**2,
         sortable: bool = True,
-        filterable: bool = False,
+        filterable: bool = True,
+        ribbon: Sequence[RibbonItem] | None = None,
         selectable: bool = True,
-        selection_mode: Literal["single", "multiple"] = "single",
+        selection_mode: Literal["single", "multiple", "cells"] = "single",
         editable: bool = False,
+        row_style: Rule | None = None,
         theme: ThemeName | ThemeConfig = "auto",
+        locale_name: str | None = None,
         show_row_numbers: bool = False,
         alternating_rows: bool = False,
         row_height: int | None = None,
         accessible_name: str = "Data table",
         show_row_count: bool = False,
+        show_changes: bool = False,
+        loading_overlay: bool = False,
         column_menu: bool = True,
         movable_columns: bool = False,
         stretch_columns: bool = False,
@@ -107,16 +147,25 @@ class DataTable(QWidget):
         if app is not None and QThread.currentThread() != app.thread():
             raise RuntimeError("DataTable must be created on the GUI thread")
         super().__init__(parent)
+        self._last_fetch: FetchRows | None = None
+        self._active_pages: PageController | None = None
+        self._preferences: Preferences | None = None
         self._loads = LoadState()
         self._load_signals = LoadSignals()
+        self._load_signals.batch.connect(self._receive_batch, Qt.ConnectionType.QueuedConnection)
         self._load_signals.completed.connect(self._finish_load, Qt.ConnectionType.QueuedConnection)
-        self.destroyed.connect(self._loads.invalidate, Qt.ConnectionType.DirectConnection)
+        self.destroyed.connect(self._loads.close, Qt.ConnectionType.DirectConnection)
         self._columns = normalize_columns(columns)
+        if locale_name:
+            self._columns = tuple(
+                replace(c, locale_name=locale_name) if not c.locale_name else c
+                for c in self._columns
+            )
         self._column_indexes = {column.key: index for index, column in enumerate(self._columns)}
         if row_height is not None and (type(row_height) is not int or row_height < 1):
             raise ValueError("row_height must be a positive integer")
-        if selection_mode not in ("single", "multiple"):
-            raise ValueError("selection_mode must be 'single' or 'multiple'")
+        if selection_mode not in ("single", "multiple", "cells"):
+            raise ValueError("selection_mode must be 'single', 'multiple' or 'cells'")
         for name, flag in (
             ("searchable", searchable),
             ("sortable", sortable),
@@ -126,6 +175,8 @@ class DataTable(QWidget):
             ("show_row_numbers", show_row_numbers),
             ("alternating_rows", alternating_rows),
             ("show_row_count", show_row_count),
+            ("show_changes", show_changes),
+            ("loading_overlay", loading_overlay),
             ("column_menu", column_menu),
             ("movable_columns", movable_columns),
             ("stretch_columns", stretch_columns),
@@ -141,9 +192,13 @@ class DataTable(QWidget):
 
         self._model = DataTableModel(self._columns, row_key, self, editable=editable)
         self._model.replace_rows(data)
+        self._model.value_edited.connect(self.data_edited)
         self._model.value_changed.connect(self.data_changed)
         self._model.edit_rejected.connect(self._on_edit_rejected)
-        self._proxy = DataTableProxyModel(self._model, self)
+        self._proxy = DataTableProxyModel(
+            self._model, self, search_columns=search_columns, search_cache_bytes=search_cache_bytes
+        )
+        self._load_signals.searched.connect(self._finish_search, Qt.ConnectionType.QueuedConnection)
         self._view = TableView(self._columns, self)
         self._column_delegates: dict[int, QAbstractItemDelegate] = {}
         self._view.setAccessibleName(accessible_name)
@@ -153,12 +208,18 @@ class DataTable(QWidget):
         self._view.setAlternatingRowColors(alternating_rows)
         self._view.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self._view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self._view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._cell_mode = selectable and selection_mode == "cells"
+        self._view.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectItems
+            if self._cell_mode
+            else QAbstractItemView.SelectionBehavior.SelectRows
+        )
         selection_modes = QAbstractItemView.SelectionMode
         self._view.setSelectionMode(
             {
                 "single": selection_modes.SingleSelection,
                 "multiple": selection_modes.ExtendedSelection,
+                "cells": selection_modes.ContiguousSelection,
             }[selection_mode]
             if selectable
             else selection_modes.NoSelection
@@ -171,6 +232,7 @@ class DataTable(QWidget):
         )
         self.setFocusProxy(self._view)
         self._view.clicked.connect(self._on_click)
+        self._view.action_key.connect(self._on_click)
         self._view.doubleClicked.connect(self._on_double_click)
         self._selected_ids: frozenset[RowId] = frozenset()
         self._view.selectionModel().selectionChanged.connect(self._on_selection_change)
@@ -191,33 +253,72 @@ class DataTable(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self._search_input: QLineEdit | None = None
-        self._filter_input: QLineEdit | None = None
-        self._filter_panel: QWidget | None = None
-        self._collapse_filters_at = collapse_filters_at
+        layout.setSpacing(0)
+        self._controls = Controls(self, layout, collapse_filters_at)
+        self._search_input = self._controls.search
+        self._filter_input = self._controls.value
+        self._filter_panel = self._controls.panel
+        self._filter_toggle = self._controls.filters
+        self._find = self._controls.find
+        self._columns_button = self._controls.columns
+        self._search_input.textChanged.connect(self._queue_search)
+        self._search_input.returnPressed.connect(self._apply_search)
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(150)
         self._search_timer.timeout.connect(self._apply_search)
+        self._snapshot_timer = QTimer(self)
+        self._snapshot_timer.timeout.connect(self._send_search_batch)
+        defaults: list[RibbonItem] = []
         if searchable:
-            self._search_input = QLineEdit(self)
-            self._search_input.setPlaceholderText("Search rows")
-            self._search_input.setAccessibleName("Search rows")
-            self._search_input.setClearButtonEnabled(True)
-            self._search_input.textChanged.connect(self._queue_search)
-            self._search_input.returnPressed.connect(self._apply_search)
-            layout.addWidget(self._search_input)
-        if filterable and any(column.filterable for column in self._columns):
-            self._add_filter_bar(layout)
-        layout.addWidget(self._view)
+            defaults.append("search")
+        if filterable and self._controls.column.count():
+            defaults.append("filters")
+        defaults.append("columns")
+        self.set_ribbon(defaults if ribbon is None else ribbon)
+        self._toolbar = QWidget(self)
+        self._toolbar_layout = QHBoxLayout(self._toolbar)
+        self._toolbar_layout.addStretch()
+        self._toolbar.hide()
+        layout.addWidget(self._toolbar)
+        self._row_actions: dict[str, Callable[[list[RowId]], None]] = {}
+        self._frozen: FrozenView | None = None
+        self._groups: GroupPanel | None = None
+        layout.addWidget(self._view, 1)
+        self._overlay = LoadingOverlay(self) if loading_overlay else None
+        self._replace_dialog: cells.ReplaceDialog | None = None
+        self._actions: dict[str, QAction] = {}
+        for name, sequence, callback in (
+            ("paste", QKeySequence.StandardKey.Paste, self._try_paste),
+            ("undo", QKeySequence.StandardKey.Undo, self.undo),
+            ("redo", QKeySequence.StandardKey.Redo, self.redo),
+            ("replace", QKeySequence.StandardKey.Replace, self.show_find_replace),
+        ):
+            shortcut = QAction(self._view)
+            shortcut.setShortcut(QKeySequence(sequence))
+            shortcut.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.triggered.connect(lambda checked=False, fn=callback: fn())
+            self._view.addAction(shortcut)
+            self._actions[name] = shortcut
+        if self._cell_mode:
+            self._add_action("copy_cells", "Copy cells", "Ctrl+C", self.copy_selected_cells)
+            self._add_action("clear_cells", "Clear cells", "Delete", self._try_clear)
+
         self._status_state: Literal["ready", "loading", "error"] = "ready"
         self._status_message: str | None = None
         self._show_row_count = show_row_count
+        self._show_changes = show_changes
+        self._total_key: str | None = None
+        self._total_scope: Literal["all", "matching", "selected"] = "matching"
         self._add_status_bar(layout)
+        self._model.pending_count_changed.connect(self.changes_changed)
+        self._model.pending_count_changed.connect(self._schedule_status)
         if column_menu:
             self._install_column_actions(sortable)
-        self._theme = ThemeManager(self, self._view, theme, row_height)
+        self._theme: ThemeManager = ThemeManager(self, self._view, theme, row_height)
+        self._controls.icons()
         delegate = DataTableDelegate(self._model, self._proxy, self._theme, self._view)
+        delegate.row_style = row_style
         delegate.edit_feedback.connect(self._show_edit_feedback)
         self._view.setItemDelegate(delegate)
 
@@ -231,11 +332,28 @@ class DataTable(QWidget):
         self._status_bar = QWidget(self)
         status_layout = QHBoxLayout(self._status_bar)
         status_layout.setContentsMargins(0, 0, 0, 0)
+        self._status_bar.setObjectName("footer")
+        status_layout.setContentsMargins(10, 6, 10, 6)
         self._status_label = QLabel(self._status_bar)
         self._status_label.setTextFormat(Qt.TextFormat.PlainText)
         self._status_label.setWordWrap(True)
-        status_layout.addWidget(self._status_label, 1)
-        self._clear_matching = QPushButton("Clear search and filters", self._status_bar)
+        status_layout.addWidget(self._status_label)
+        self._selection_label = QLabel(self._status_bar)
+        self._selection_label.setObjectName("selectedCount")
+        status_layout.addWidget(self._selection_label)
+        self._pending_label = QLabel(self._status_bar)
+        status_layout.addWidget(self._pending_label)
+        status_layout.addStretch()
+        self._summary = QLabel(self._status_bar)
+        self._summary.setTextFormat(Qt.TextFormat.PlainText)
+        status_layout.addWidget(self._summary)
+        self._remove_one = QPushButton(self._status_bar)
+        self._remove_one.clicked.connect(self.clear_filters)
+        status_layout.addWidget(self._remove_one)
+        self._cancel = QPushButton(self.tr("Cancel"), self._status_bar)
+        self._cancel.clicked.connect(self.cancel_load)
+        status_layout.addWidget(self._cancel)
+        self._clear_matching = QPushButton(self.tr("Clear search and filters"), self._status_bar)
         self._clear_matching.clicked.connect(self.clear_search_and_filters)
         status_layout.addWidget(self._clear_matching)
         layout.addWidget(self._status_bar)
@@ -243,6 +361,7 @@ class DataTable(QWidget):
         self._status_timer.setSingleShot(True)
         self._status_timer.timeout.connect(self._refresh_status)
         for signal in (
+            self._proxy.dataChanged,
             self._proxy.rowsInserted,
             self._proxy.rowsRemoved,
             self._proxy.modelReset,
@@ -261,18 +380,51 @@ class DataTable(QWidget):
         no_matches = self._status_state == "ready" and total > 0 and matching == 0
         message = ""
         if self._status_state == "loading":
-            message = self._status_message or "Loading records…"
+            message = self._status_message or self.tr("Loading records…")
         elif self._status_state == "error":
-            message = self._status_message or "Unable to load records"
+            message = self._status_message or self.tr("Unable to load records")
         elif no_matches:
-            message = "No matching rows"
+            message = self.tr("No matching rows")
         elif total == 0:
-            message = "No records"
+            message = self.tr("No records")
         elif self._show_row_count:
-            message = f"{matching:,} of {total:,} rows"
+            message = self.tr("{matching:,} of {total:,} rows").format(
+                matching=matching, total=total
+            )
+        if self._overlay:
+            self._overlay.label.setText(message)
+            self._overlay.cancel.setVisible(self._loads.request is not None)
+            self._overlay.setVisible(self._status_state == "loading")
+            self._overlay.position()
+        self._cancel.setVisible(self._loads.request is not None and self._overlay is None)
         self._status_label.setText(message)
+        self._status_label.setProperty("error", self._status_state == "error")
+        self._status_label.style().unpolish(self._status_label)
+        self._status_label.style().polish(self._status_label)
+        self._selection_label.setText(
+            self.tr("{count:,} selected").format(count=len(self._selected_ids))
+            if self._selected_ids and self._show_row_count
+            else ""
+        )
+        single = no_matches and bool(self._proxy.query_text) and len(self._proxy.filters) == 1
+        if single:
+            f = self._proxy.filters[0]
+            title = self._proxy.columns[f.key].title if isinstance(f, Filter) else ""
+            self._remove_one.setText(f"Clear {title or 'active'} filter")
+        self._remove_one.setVisible(single)
         self._clear_matching.setVisible(no_matches)
-        self._status_bar.setVisible(bool(message))
+        if self._total_key:
+            column = self._proxy.columns[self._total_key]
+            value = self.aggregate(column.key, "sum", scope=self._total_scope)
+            self._summary.setText(
+                f"{self._total_scope.title()} · {column.title}   {format_value(value, column)}"
+            )
+        else:
+            self._summary.clear()
+        pending = self.pending_count() if self._show_changes else 0
+        self._pending_label.setText(self.tr("{count:,} unsaved").format(count=pending))
+        self._pending_label.setVisible(bool(pending))
+        self._status_bar.setVisible(bool(message or self._total_key or pending))
 
     def set_status(
         self, state: Literal["ready", "loading", "error"] = "ready", *, message: str | None = None
@@ -286,14 +438,17 @@ class DataTable(QWidget):
         self._status_state = state
         self._status_message = message
         self._refresh_status()
+        self._loading_changed.emit()
 
     def clear_search_and_filters(self) -> None:
         """Clear the search (including pending input) and all filters in one pass."""
         self._model.check_thread()
+        self.cancel_search()
         self._search_timer.stop()
         if self._search_input is not None:
             with QSignalBlocker(self._search_input):
                 self._search_input.clear()
+        self._controls.sync_hint()
         self._proxy.clear_query_and_filters()
         self._refresh_filter_controls()
         self._refresh_status()
@@ -303,15 +458,102 @@ class DataTable(QWidget):
         header = self._view.horizontalHeader()
         header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         header.customContextMenuRequested.connect(self._open_header_menu)
-        for label, shortcut, handler in (
-            ("Table actions", "Alt+Down", self._open_keyboard_menu),
-            ("Copy selected rows", "Ctrl+Shift+C", self.copy_selected_rows),
-        ):
-            action = QAction(label, self._view)
-            action.setShortcut(QKeySequence(shortcut))
-            action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
-            action.triggered.connect(lambda checked=False, callback=handler: callback())
-            self._view.addAction(action)
+        self._add_action("menu", "Table actions", "Alt+Down", self._open_keyboard_menu)
+        self._add_action("copy_rows", "Copy selected rows", "Ctrl+Shift+C", self.copy_selected_rows)
+
+    def _add_action(self, name: str, label: str, key: str, callback: Callable[[], object]) -> None:
+        action = QAction(label, self._view)
+        action.setShortcut(QKeySequence(key))
+        action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+        action.triggered.connect(lambda checked=False: callback())
+        self._view.addAction(action)
+        self._actions[name] = action
+
+    def set_shortcut(self, action: str, key: str | QKeySequence | None) -> None:
+        """Bind a table action to a Qt key sequence. None removes its binding."""
+        self._model.check_thread()
+        sequence = QKeySequence(key) if key is not None else QKeySequence()
+        if key is not None and not sequence.toString():
+            raise ValueError("Invalid keyboard shortcut")
+        if action == "find":
+            self._find.setKey(sequence)
+            hint = sequence.toString(QKeySequence.SequenceFormat.NativeText)
+            self._controls.hint.setText(hint)
+            self._controls.search.setToolTip(hint)
+        else:
+            self._actions[action].setShortcut(sequence)
+
+    def show_find_replace(self) -> None:
+        """Open a modeless search and replace dialog for editable text."""
+        self._model.check_thread()
+        if self._replace_dialog is None:
+            self._replace_dialog = cells.ReplaceDialog(self)
+        self._replace_dialog.show()
+        self._replace_dialog.activateWindow()
+        self._replace_dialog.query.setFocus()
+        self._replace_dialog.query.selectAll()
+
+    def find_next(
+        self, text: str, *, column_key: str | None = None, case_sensitive: bool = False
+    ) -> bool:
+        """Select the next editable text match in display order, wrapping once."""
+        return bool(
+            cells.replace_text(
+                self,
+                text,
+                None,
+                all_matches=False,
+                case_sensitive=case_sensitive,
+                column_key=column_key,
+            )
+        )
+
+    def replace_text(
+        self,
+        text: str,
+        replacement: str,
+        *,
+        all_matches: bool = False,
+        column_key: str | None = None,
+        case_sensitive: bool = False,
+    ) -> int:
+        """Replace one or all literal matches in visible editable text in one undo step."""
+        if not isinstance(replacement, str):
+            raise TypeError("replacement must be a string")
+        return cells.replace_text(
+            self,
+            text,
+            replacement,
+            all_matches=all_matches,
+            case_sensitive=case_sensitive,
+            column_key=column_key,
+        )
+
+    def select_cells(self, start_id: RowId, start_key: str, end_id: RowId, end_key: str) -> None:
+        """Select a rectangle by opposite corners in displayed order, skipping hidden fields."""
+        cells.select_rectangle(self, start_id, start_key, end_id, end_key)
+
+    def get_selected_cells(self) -> list[tuple[RowId, str]]:
+        """List selected visible (row ID, column key) pairs in display order."""
+        return cells.selected_cells(self)
+
+    def copy_selected_cells(self, *, formatted: bool = True) -> None:
+        """Copy selected visible cells as tab-separated values."""
+        cells.copy_cells(self, formatted)
+
+    def clear_selected_cells(self) -> None:
+        """Set selected visible cells to None as one validated, undoable edit."""
+        changes: dict[RowId, RowData] = {}
+        for ident, key in self.get_selected_cells():
+            changes.setdefault(ident, {})[key] = None
+        self._model.edit_rows(changes)
+
+    def _try_clear(self) -> None:
+        try:
+            self.clear_selected_cells()
+            self._show_edit_feedback("")
+        except (ValueError, TypeError, ArithmeticError) as error:
+            self._show_edit_feedback(str(error))
 
     def _open_header_menu(self, point: QPoint) -> None:
         header = self._view.horizontalHeader()
@@ -323,39 +565,10 @@ class DataTable(QWidget):
         self._open_column_menu(current.column(), self._view.viewport().mapToGlobal(point))
 
     def _open_column_menu(self, index: int, position: QPoint) -> None:
-        menu = QMenu(self)
-        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        if self._interactive_sort:
-            if 0 <= index < len(self._columns) and self._columns[index].sortable:
-                key = self._columns[index].key
-                menu.addAction("Sort ascending", lambda: self.sort_by(key))
-                menu.addAction("Sort descending", lambda: self.sort_by(key, ascending=False))
-            clear_sort = menu.addAction("Clear sort", self.clear_sort)
-            clear_sort.setEnabled(self._proxy.sortColumn() >= 0)
-        copy = menu.addAction("Copy selected rows", lambda: self.copy_selected_rows())
-        copy.setEnabled(self._view.selectionModel().hasSelection())
-        if 0 <= index < len(self._columns):
-            stretch = menu.addAction("Stretch column")
-            stretch.setCheckable(True)
-            stretch.setChecked(self._view.is_stretched(index))
-            stretch.toggled.connect(
-                lambda checked: self.set_column_stretch(self._columns[index].key, checked)
-            )
-        visibility = menu.addMenu("Columns")
-        shown = sum(not self._view.isColumnHidden(i) for i in range(len(self._columns)))
-        for i, column in enumerate(self._columns):
-            visible = not self._view.isColumnHidden(i)
-            action = visibility.addAction(column.title or column.key)
-            action.setCheckable(True)
-            action.setChecked(visible)
-            action.setEnabled(not visible or shown > 1)
-            action.toggled.connect(
-                lambda checked, column_key=column.key: (
-                    self.show_column(column_key) if checked else self.hide_column(column_key)
-                )
-            )
-        menu.addAction("Reset column layout", self.reset_column_layout)
-        menu.popup(position)
+        open_column_menu(self, index, position)
+
+    def _populate_columns(self, visibility: QMenu, *, reset: bool = True) -> None:
+        populate_columns(self, visibility, reset=reset)
 
     def copy_selected_rows(self, *, include_hidden: bool = False, formatted: bool = True) -> None:
         """Copy selected rows as tab-separated cells in displayed row and column order."""
@@ -378,97 +591,40 @@ class DataTable(QWidget):
         if output.tell():
             QApplication.clipboard().setText(output.getvalue().removesuffix("\r\n"))
 
-    def _add_filter_bar(self, layout: QVBoxLayout) -> None:
-        panel = QWidget(self)
-        bar = QBoxLayout(QBoxLayout.Direction.LeftToRight, panel)
-        bar.setContentsMargins(0, 0, 0, 0)
-        self._filter_column = QComboBox(self)
-        self._filter_column.setAccessibleName("Filter column")
-        for column in self._columns:
-            if column.filterable:
-                self._filter_column.addItem(column.title or column.key, column.key)
-        self._filter_mode = QComboBox(self)
-        self._filter_mode.setAccessibleName("Filter match")
-        self._filter_mode.addItem("Contains", "contains")
-        self._filter_mode.addItem("Equals", "exact")
-        self._filter_input = QLineEdit(self)
-        self._filter_input.setPlaceholderText("Filter value")
-        self._filter_input.setAccessibleName("Filter value")
-        apply_button = QPushButton("Apply", self)
-        apply_button.setAccessibleName("Apply column filter")
-        self._filter_reset = QPushButton("Reset", self)
-        apply_button.clicked.connect(self._apply_filter_input)
-        self._filter_input.returnPressed.connect(self._apply_filter_input)
-        self._filter_reset.clicked.connect(self.clear_filters)
-        self._filter_column.currentIndexChanged.connect(self._refresh_filter_controls)
-        for widget in (
-            self._filter_column,
-            self._filter_mode,
-            self._filter_input,
-            apply_button,
-            self._filter_reset,
-        ):
-            bar.addWidget(widget)
-        if self._collapse_filters_at is not None:
-            self._filter_toggle = QPushButton("Filters", self)
-            self._filter_toggle.setCheckable(True)
-            self._filter_toggle.toggled.connect(self._update_filter_layout)
-            layout.addWidget(self._filter_toggle)
-            panel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-            self._filter_panel = panel
-            self._filter_layout = bar
-        bar.setStretch(2, 1)
-        layout.addWidget(panel)
-        self._update_filter_layout()
-        self._refresh_filter_controls()
+    @property
+    def ribbon(self) -> tuple[RibbonItem, ...]:
+        """Return controls in configured order, including overflow items."""
+        return self._controls.order
+
+    def set_ribbon(self, items: Sequence[RibbonItem]) -> None:
+        """Show an ordered subset of search, filters and columns without losing state."""
+        self._model.check_thread()
+        self._controls.set_order(items)
+
+    def add_ribbon_item(self, item: RibbonItem) -> None:
+        """Append an absent ribbon control."""
+        self._model.check_thread()
+        if item not in self.ribbon:
+            self.set_ribbon((*self.ribbon, item))
+
+    def remove_ribbon_item(self, item: RibbonItem) -> None:
+        """Hide a control, retaining its values and applied predicates."""
+        self._model.check_thread()
+        if item not in DEFAULT_RIBBON:
+            raise ValueError(f"Unknown ribbon item: {item!r}")
+        self.set_ribbon([key for key in self.ribbon if key != item])
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
-        self._update_filter_layout()
-
-    def _update_filter_layout(self) -> None:
-        if self._filter_panel is None or self._collapse_filters_at is None:
-            return
-        narrow = self.width() < self._collapse_filters_at
-        self._filter_toggle.setVisible(narrow)
-        self._filter_panel.setVisible(not narrow or self._filter_toggle.isChecked())
-        self._filter_layout.setDirection(
-            QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight
-        )
-        self._filter_layout.setStretch(2, 0 if narrow else 1)
+        if hasattr(self, "_controls"):
+            self._controls.arrange()
 
     def _refresh_filter_controls(self) -> None:
-        if self._filter_input is not None:
-            value, mode, placeholder = self._proxy.filter_input(self._filter_column.currentData())
-            self._filter_input.setText(value)
-            self._filter_input.setPlaceholderText(placeholder)
-            self._filter_mode.setCurrentIndex(self._filter_mode.findData(mode))
-            self._refresh_filter_count()
-
-    def _refresh_filter_count(self) -> None:
-        count = self._proxy.filter_count()
-        self._filter_reset.setText(f"Reset ({count})" if count else "Reset")
-        self._filter_reset.setAccessibleName(f"Reset column filters. {count} active.")
-        self._filter_reset.setEnabled(bool(count))
-
-    def _apply_filter_input(self) -> None:
-        assert self._filter_input is not None
-        key = self._filter_column.currentData()
-        value: Any = self._filter_input.text()
-        mode = self._filter_mode.currentData()
-        if value and mode == "exact":
-            try:
-                value = parse_input(value, self._columns[self._column_indexes[key]])
-            except ValueError as error:
-                QToolTip.showText(
-                    self._filter_input.mapToGlobal(self._filter_input.rect().bottomLeft()),
-                    str(error),
-                    self._filter_input,
-                )
-                return
-        self.set_filter(key, value if value != "" else None, mode=mode)
+        self._controls.refresh()
+        self._schedule_status()
 
     def _queue_search(self, text: str) -> None:
+        self.cancel_search()
         if text:
             self._search_timer.start()
         else:
@@ -476,7 +632,11 @@ class DataTable(QWidget):
 
     def _apply_search(self) -> None:
         if self._search_input is not None:
-            self.search(self._search_input.text())
+            text = self._search_input.text()
+            if text and self.row_count() >= 10_000:
+                self.search_async(text)
+            else:
+                self.search(text)
 
     def set_data(self, data: Iterable[RowInput]) -> None:
         """Supersede any pending load and replace the dataset after validating every row."""
@@ -486,8 +646,162 @@ class DataTable(QWidget):
         if had_load:
             self.set_status()
         self._model.replace_rows(data)
+        if self._loads.revision == revision and not isinstance(data, PreparedRows):
+            self._set_page_controller(None)
         if had_load and self._loads.revision == revision:
             self._refresh_status()
+
+    @classmethod
+    def from_query(
+        cls,
+        connection_factory: Factory,
+        sql: str,
+        params: Params = (),
+        *,
+        exclude: Sequence[str] = (),
+        overrides: Mapping[str, ColumnDefinition] | None = None,
+        converters: Converters | None = None,
+        **options: Any,
+    ) -> "DataTable":
+        """Fetch synchronously on a dedicated thread to discover columns before construction.
+
+        Only homogeneous native types are inferred. Excluded fields remain row metadata.
+        For non-blocking startup, configure columns and call load_sql instead.
+        """
+        from concurrent.futures import ThreadPoolExecutor
+
+        query = Query(connection_factory, sql, deepcopy(params), dict(converters or {}))
+        names: list[str] = []
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            rows = pool.submit(list, query.rows(names)).result()
+        columns = infer_columns(names, rows, exclude, overrides or {})
+        table = cls(columns=columns, data=rows, **options)
+        table._last_fetch = query.rows
+        return table
+
+    def load_sql(
+        self,
+        connection_factory: Factory,
+        sql: str,
+        params: Params = (),
+        *,
+        converters: Converters | None = None,
+        conflict_policy: ConflictPolicy = "report",
+        **options: Any,
+    ) -> Thread:
+        """Execute bound SQL using worker-owned resources. Extra options go to load_async."""
+        self._model.check_thread()
+        query = Query(connection_factory, sql, deepcopy(params), dict(converters or {}))
+        return self._load_source(query.rows, conflict_policy, options)
+
+    def load_api(
+        self,
+        url: str,
+        *,
+        rows_path: str | Sequence[str] | None = None,
+        params: QueryParams | None = None,
+        headers: Mapping[str, str] | None = None,
+        map_row: MapRow | None = None,
+        timeout: float = 10.0,
+        conflict_policy: ConflictPolicy = "report",
+        **options: Any,
+    ) -> Thread:
+        """GET JSON records on a worker and load them into the table.
+
+        Pass rows_path for a nested array, such as "data.items". map_row converts
+        each object on the worker. Extra options go to load_async. Use refresh
+        to repeat the request, or cancel_load to discard a pending result.
+        """
+        self._model.check_thread()
+        source = JsonApiSource(
+            url,
+            rows_path=rows_path,
+            params=params,
+            headers=headers,
+            map_row=map_row,
+            timeout=timeout,
+        )
+        return self._load_source(source.fetch_rows, conflict_policy, options)
+
+    def load_paged_api(
+        self,
+        url: str,
+        *,
+        rows_path: str | Sequence[str] | None = None,
+        params: QueryParams | None = None,
+        headers: Mapping[str, str] | None = None,
+        map_row: Callable[[RowData], RowData] | None = None,
+        timeout: float = 10.0,
+        pagination: ApiPagination | None = None,
+        page_size: int = 25,
+        cache_pages: int = 3,
+        show_pagination: bool = True,
+        page_sizes: Sequence[int] | None = (25, 50, 100),
+        show_navigation: bool = True,
+        show_count: bool = True,
+        show_refresh: bool = True,
+        on_error: LoadError | None = None,
+    ) -> PageController:
+        """Load the first JSON page and return a controller for on-demand navigation.
+
+        The table needs a stable row_key. Common row and count fields are
+        discovered automatically. ApiPagination configures the endpoint's
+        paging contract. Hide or customise the controls independently.
+        """
+        self._model.check_thread()
+        if self.has_changes():
+            raise LoadConflictError("Accept or revert pending changes before paging")
+        source = JsonApiPageSource(
+            url,
+            pagination=pagination,
+            rows_path=rows_path,
+            params=params,
+            headers=headers,
+            map_row=map_row,
+            timeout=timeout,
+        )
+        controller = PageController(
+            self, source, page_size=page_size, cache_pages=cache_pages, on_error=on_error
+        )
+        if show_pagination:
+            controller.show_pagination(
+                None if pagination is not None and pagination.size_param is None else page_sizes,
+                show_navigation=show_navigation,
+                show_count=show_count,
+                show_refresh=show_refresh,
+            )
+        controller.go_to(0)
+        return controller
+
+    def refresh(self, *, conflict_policy: ConflictPolicy = "report", **options: Any) -> Thread:
+        """Repeat the last SQL or API request. Replacement can discard unsaved changes."""
+        self._model.check_thread()
+        if self._active_pages is not None:
+            if conflict_policy != "report":
+                raise ValueError("Paged refresh requires resolving pending changes first")
+            return self._active_pages.load(self._active_pages.request, refresh=True, **options)
+        if self._last_fetch is None:
+            raise ValueError("No previous query")
+        return self._run_source(self._last_fetch, conflict_policy, options)
+
+    def _load_source(
+        self, fetch: FetchRows, policy: ConflictPolicy, options: dict[str, Any]
+    ) -> Thread:
+        worker = self._run_source(fetch, policy, options)
+        self._last_fetch = fetch
+        return worker
+
+    def _run_source(
+        self, fetch: FetchRows, policy: ConflictPolicy, options: dict[str, Any]
+    ) -> Thread:
+        if policy != "replace" and self.has_changes():
+            raise LoadConflictError("Accept or revert pending changes before refreshing")
+        return self.load_async(fetch, conflict_policy=policy, **options)
+
+    def _set_page_controller(self, controller: PageController | None) -> None:
+        if self._active_pages is not None and self._active_pages is not controller:
+            self._active_pages.hide_pagination()
+        self._active_pages = controller
 
     def load_async(
         self,
@@ -496,8 +810,21 @@ class DataTable(QWidget):
         on_success: LoadSuccess | None = None,
         on_error: LoadError | None = None,
         clear_on_error: bool = False,
+        conflict_policy: ConflictPolicy = "keep",
+        on_complete: Callable[[int], None] | None = None,
+        on_progress: Callable[[int], None] | None = None,
+        incremental: bool = False,
+        batch_size: int = 1000,
+        buffer_size: int = 2,
+        _cancel: Event | None = None,
+        _page_controller: PageController | None = None,
     ) -> Thread:
         """Fetch rows on a daemon thread and apply them via set_data on the GUI thread.
+
+        Atomic replacement is the default. Incremental mode retains applied
+        batches on cancellation. Progress and completion callbacks receive counts.
+        New local changes discard results unless conflict_policy is "replace".
+        Use "report" to deliver LoadConflictError to on_error.
 
         Call on the GUI thread. The worker invokes fetch_rows without arguments
         and exhausts its iterable. Open, use and close database resources inside
@@ -521,13 +848,40 @@ class DataTable(QWidget):
         if type(clear_on_error) is not bool:
             raise TypeError("clear_on_error must be a bool")
 
+        if conflict_policy not in ("keep", "report", "replace"):
+            raise ValueError("Invalid conflict_policy")
+        if type(incremental) is not bool:
+            raise TypeError("incremental must be a bool")
+        if any(type(n) is not int or n < 1 for n in (batch_size, buffer_size)):
+            raise ValueError("batch_size and buffer_size must be positive integers")
+        if any(f is not None and not callable(f) for f in (on_progress, on_complete)):
+            raise TypeError("Progress and completion handlers must be callable")
         self._loads.invalidate()
-        request = LoadRequest(on_success, on_error, clear_on_error)
+        self._set_page_controller(_page_controller)
+        request = LoadRequest(
+            on_success,
+            on_error,
+            clear_on_error,
+            self._model.revision,
+            conflict_policy,
+            on_complete,
+            on_progress,
+        )
+        if _cancel is not None:
+            request.cancelled = _cancel
         self._loads.request = request
         self.set_status("loading")
         worker = Thread(
             target=run_load,
-            args=(fetch_rows, request.cancelled, self._load_signals),
+            args=(
+                fetch_rows,
+                request.cancelled,
+                self._load_signals,
+                self._model.schema,
+                self._model.next_id,
+                batch_size if incremental else None,
+                buffer_size,
+            ),
             name="QtDataTable loader",
             daemon=True,
         )
@@ -550,39 +904,116 @@ class DataTable(QWidget):
             self.set_status()
 
     @Slot(object, object)
+    def _receive_batch(self, cancelled: Event, batch: Batch) -> None:
+        receive_batch(self, cancelled, batch)
+
+    @Slot(object, object)
     def _finish_load(self, cancelled: Event, result: LoadResult) -> None:
-        request = self._loads.request
-        if request is None or request.cancelled is not cancelled:
-            return
+        finish_load(self, cancelled, result)
 
-        # set_data and cancel_load consume the request. If a model notification
-        # starts another operation, leave its status and callbacks in control.
-        revision = self._loads.revision + 1
-        error: Exception | None = None
-        if isinstance(result, Exception):
-            self.cancel_load()
-            error = result
+    def sync_rows(self, rows: Iterable[RowInput], *, remove_missing: bool = False) -> None:
+        """Reconcile complete records by row_key, retaining surviving selection and scroll."""
+        self._model.check_thread()
+        selected = [] if self._cell_mode else self.get_selected_ids()
+        bars = (self._view.horizontalScrollBar(), self._view.verticalScrollBar())
+        offsets = [bar.value() for bar in bars]
+        self._model.sync(rows, remove_missing)
+        # Qt preserves selected cells through incremental changes. Reselecting
+        # their rows would silently widen a rectangle to every visible field.
+        if not self._cell_mode:
+            self.select_rows(k for k in selected if self.has_row(k))
+        for bar, value in zip(bars, offsets, strict=True):
+            bar.setValue(value)
+        self._view.viewport().update()
+
+    def has_changes(self) -> bool:
+        """Return whether current records differ from the accepted baseline."""
+        self._model.check_thread()
+        return self._model.dirty()
+
+    def pending_count(self) -> int:
+        """Count distinct unsaved rows, including insertions and deletions."""
+        self._model.check_thread()
+        return self._model.pending_count()
+
+    def get_changes(self) -> Changes:
+        """Return independent inserted, updated, deleted, original and changed-field maps."""
+        self._model.check_thread()
+        return self._model.changes()
+
+    def get_inserted_rows(self) -> list[RowData]:
+        """Return pending additions in source order."""
+        return list(self.get_changes()["inserted"].values())
+
+    def get_updated_rows(self) -> list[RowData]:
+        """Return pending modifications in source order."""
+        return list(self.get_changes()["updated"].values())
+
+    def get_deleted_rows(self) -> list[RowData]:
+        """Return deleted records as originally loaded."""
+        return list(self.get_changes()["deleted"].values())
+
+    def accept_changes(self) -> None:
+        """Establish the current records as the saved baseline and clear history."""
+        self._model.accept()
+        self._show_edit_feedback("")
+        self._view.viewport().update()
+
+    def revert_changes(self) -> None:
+        """Restore accepted records and IDs, including deleted records, in original order."""
+        self._model.revert()
+        self._view.viewport().update()
+        self._show_edit_feedback("")
+
+    def set_row_error(self, row_id: RowId, message: str | None) -> None:
+        """Mark a row with a validation or save error. None clears the error."""
+        self._model.check_thread()
+        self._model.position(row_id)
+        if message:
+            self._model.errors[deepcopy(row_id)] = message
         else:
-            try:
-                self.set_data(result)
-            except Exception as invalid_rows:
-                error = invalid_rows
+            self._model.errors.pop(row_id, None)
+        self._show_edit_feedback(message or "")
+        self._view.viewport().update()
 
-        if self._loads.revision != revision:
-            return
-        if error is None:
-            if request.on_success is not None:
-                request.on_success(self.get_data())
-            return
+    def undo(self) -> bool:
+        """Undo a single edit or one grouped update, if available."""
+        return self._model.history(redo=False)
 
-        if request.clear_on_error:
-            self.clear()
-            revision += 1
-            if self._loads.revision != revision:
-                return
-        self.set_status("error", message=str(error))
-        if self._loads.revision == revision and request.on_error is not None:
-            request.on_error(error)
+    def redo(self) -> bool:
+        """Reapply the last undone update, if available."""
+        return self._model.history(redo=True)
+
+    def paste(self, text: str | None = None) -> None:
+        """Paste a TSV rectangle at the current visible cell as one validated edit."""
+        self._model.check_thread()
+        current = self._view.currentIndex()
+        if not current.isValid():
+            raise ValueError("Select a starting cell")
+        matrix = list(
+            csv.reader(
+                StringIO(QApplication.clipboard().text() if text is None else text),
+                dialect="excel-tab",
+                strict=True,
+            )
+        )
+        keys = self.get_column_keys(visible=True)
+        start = keys.index(self._columns[current.column()].key)
+        if (
+            not matrix
+            or not matrix[0]
+            or any(len(r) != len(matrix[0]) for r in matrix)
+            or start + len(matrix[0]) > len(keys)
+            or current.row() + len(matrix) > self.row_count(True)
+        ):
+            raise ValueError("Paste a rectangle within the visible table")
+        changes = {
+            self._model.id_at(self._proxy.record_row(i)): dict(
+                zip(keys[start : start + len(values)], values, strict=True)
+            )
+            for i, values in enumerate(matrix, current.row())
+        }
+        self._model.edit_rows(changes)
 
     def get_data(self, scope: Literal["all", "visible"] = "all") -> list[RowData]:
         """Return independent row dictionaries in source or displayed order."""
@@ -702,7 +1133,10 @@ class DataTable(QWidget):
     def select_all(self) -> None:
         """Select all matching rows when multiple selection is enabled."""
         self._model.check_thread()
-        if self._view.selectionMode() == QAbstractItemView.SelectionMode.ExtendedSelection:
+        if (
+            self._cell_mode
+            or self._view.selectionMode() == QAbstractItemView.SelectionMode.ExtendedSelection
+        ):
             self._view.selectAll()
 
     def select_rows(self, row_ids: Iterable[RowId], *, replace: bool = True) -> None:
@@ -777,43 +1211,38 @@ class DataTable(QWidget):
         return True
 
     def _selected_source_rows(self) -> Iterator[int]:
-        self._model.check_thread()
-        selection = self._view.selectionModel().selection()
-        ranges = sorted(
-            (span.top(), span.bottom()) for span in map(selection.at, range(selection.count()))
-        )
-        previous = -1
-        merged = []
-        for first, last in ranges:
-            merged.append(range(max(first, previous + 1), last + 1))
-            previous = max(previous, last)
-        return self._proxy.record_rows(row for span in merged for row in span)
+        return selected_source_rows(self)
 
     def _on_selection_change(self) -> None:
-        rows = list(self._selected_source_rows())
-        ids = [self._model.stored_id(row) for row in rows]
-        membership = frozenset(ids)
-        if self._selected_ids == membership:
-            return
-        self._selected_ids = membership
-        id_observers = self.isSignalConnected(QMetaMethod.fromSignal(self.selection_ids_changed))
-        row_observers = self.isSignalConnected(QMetaMethod.fromSignal(self.selection_changed))
-        if row_observers:
-            self.selection_changed.emit(
-                [deepcopy(ident) for ident in ids], [self._model.snapshot(row) for row in rows]
-            )
-        if id_observers:
-            self.selection_ids_changed.emit([deepcopy(ident) for ident in ids])
+        selection_changed(self)
 
     def _on_click(self, index: QModelIndex) -> None:
         if index.isValid():
             row = self._proxy.record_index(index).row()
-            self.row_clicked.emit(self._model.id_at(row), self._model.snapshot(row))
+            ident = self._model.id_at(row)
+            column = self._columns[index.column()]
+            snapshot = self._model.snapshot(row)
+            self.cell_clicked.emit(ident, column.key)
+            if column.presentation in ("button", "icon", "link"):
+                self.action_triggered.emit(ident, column.key)
+            elif (
+                column.presentation == "checkbox"
+                and self._model.editable_columns[index.column()]
+                and self.has_row(ident)
+            ):
+                self._model.setData(
+                    self._model.index(self._model.position(ident), index.column()),
+                    not snapshot.get(column.key),
+                )
+            self.row_clicked.emit(ident, snapshot)
 
     def _on_double_click(self, index: QModelIndex) -> None:
         if index.isValid():
             row = self._proxy.record_index(index).row()
-            self.row_double_clicked.emit(self._model.id_at(row), self._model.snapshot(row))
+            ident = self._model.id_at(row)
+            snapshot = self._model.snapshot(row)
+            self.cell_double_clicked.emit(ident, self._columns[index.column()].key)
+            self.row_double_clicked.emit(ident, snapshot)
 
     def _on_edit_rejected(self, row_id: RowId, key: str, message: str) -> None:
         self._show_edit_feedback(message)
@@ -848,11 +1277,182 @@ class DataTable(QWidget):
         self._model.check_thread()
         if not isinstance(text, str):
             raise TypeError("search text must be a string")
+        self.cancel_search()
         self._search_timer.stop()
         if self._search_input is not None:
             with QSignalBlocker(self._search_input):
                 self._search_input.setText(text)
+        self._controls.sync_hint()
         self._proxy.set_query(text)
+
+    def search_async(self, text: str) -> Thread:
+        """Match bounded snapshots off-thread. Keep the Qt event loop running until delivery."""
+        self._model.check_thread()
+        if not isinstance(text, str):
+            raise TypeError("search text must be a string")
+        self.cancel_search()
+        self._search_timer.stop()
+        cancel = self._loads.search = Event()
+        revision = self._model.revision
+        self._snapshot_revision = revision
+        self._snapshot_position = 0
+        count = self.row_count() if text else 0
+        self._snapshot_count = count
+        batches: Queue[tuple[tuple[RowId, tuple[str, ...]], ...]] = Queue(maxsize=2)
+        self._search_batches = batches
+        relay = self._load_signals
+
+        def match() -> None:
+            query = text.casefold()
+            matches = set()
+            processed = 0
+            while processed < count and not cancel.is_set():
+                try:
+                    batch = batches.get(timeout=0.05)
+                except Empty:
+                    continue
+                for ident, texts in batch:
+                    if any(query in cell.casefold() for cell in texts):
+                        matches.add(ident)
+                processed += len(batch)
+            if not cancel.is_set():
+                relay.searched.emit(cancel, (revision, text, matches))
+
+        worker = Thread(target=match, name="QtDataTable search", daemon=True)
+        worker.start()
+        if count:
+            self._snapshot_timer.start(1)
+            self._send_search_batch()
+        return worker
+
+    def _send_search_batch(self) -> None:
+        if self._model.revision != self._snapshot_revision:
+            self.cancel_search()
+            return
+        if self._search_batches.full():
+            return
+        start = self._snapshot_position
+        stop = min(self._snapshot_count, start + 256)
+        try:
+            batch = self._proxy.search_snapshot(range(start, stop))
+        except Exception as error:
+            self.cancel_search()
+            self.set_status("error", message=str(error))
+            return
+        self._search_batches.put_nowait(batch)
+        self._snapshot_position = stop
+        if stop == self._snapshot_count:
+            self._snapshot_timer.stop()
+
+    def cancel_search(self) -> None:
+        """Cancel a pending worker search without changing the applied query."""
+        self._model.check_thread()
+        self._loads.search.set()
+        self._snapshot_timer.stop()
+
+    @Slot(object, object)
+    def _finish_search(self, cancel: Event, result: tuple[int, str, set[RowId]]) -> None:
+        revision, text, matches = result
+        if (
+            cancel is self._loads.search
+            and not cancel.is_set()
+            and revision == self._model.revision
+        ):
+            if self._search_input is not None:
+                with QSignalBlocker(self._search_input):
+                    self._search_input.setText(text)
+            self._controls.sync_hint()
+            self._proxy.set_query(text, matches if text else None)
+            self.search_finished.emit(text, self.row_count(True))
+
+    def set_filters(self, filters: Sequence[Expression] | Expression) -> None:
+        """Validate all top-level predicates and apply their conjunction in one pass."""
+        self._model.check_thread()
+        self._proxy.set_filters(
+            [filters] if isinstance(filters, (Filter, FilterGroup)) else filters
+        )
+        self._refresh_filter_controls()
+
+    def _sort_indexes(
+        self, keys: Sequence[tuple[str, bool]]
+    ) -> tuple[tuple[int, Qt.SortOrder], ...]:
+        result = []
+        seen = set()
+        for key, ascending in keys:
+            index = self._column_indexes[key]
+            if type(ascending) is not bool or key in seen or not self._columns[index].sortable:
+                raise ValueError(f"Invalid or duplicate sort key {key}")
+            seen.add(key)
+            result.append(
+                (index, Qt.SortOrder.AscendingOrder if ascending else Qt.SortOrder.DescendingOrder)
+            )
+        return tuple(result)
+
+    def set_sort(self, keys: Sequence[tuple[str, bool]]) -> None:
+        """Apply stable (column, ascending) keys from highest to lowest priority."""
+        self._model.check_thread()
+        orders = self._sort_indexes(keys)
+        self._proxy.set_orders(orders)
+        header = self._view.horizontalHeader()
+        header.setSortIndicator(self._proxy.sortColumn(), self._proxy.sortOrder())
+        header.setSortIndicatorShown(bool(orders))
+        header.viewport().update()
+
+    def bind_settings(self, settings: QSettings, key: str) -> bool:
+        """Restore this view, then save changes automatically. Return whether a view existed."""
+        self._model.check_thread()
+        if not isinstance(settings, QSettings) or not isinstance(key, str) or not key.strip():
+            raise ValueError("Supply QSettings and a non-blank key")
+        if self._preferences is not None:
+            raise ValueError("Settings already bound")
+        saved = settings.value(key)
+        if saved is not None:
+            state = json.loads(saved)
+            if not isinstance(state, dict):
+                raise ValueError("Expected a saved view")
+            self.restore_view_state(state)
+        self._preferences = Preferences(self, settings, key)
+        return saved is not None
+
+    def save_settings(self) -> None:
+        """Flush a bound view to QSettings immediately."""
+        self._model.check_thread()
+        if self._preferences is None:
+            raise ValueError("Call bind_settings first")
+        self._preferences.save()
+        self._preferences.settings.sync()
+
+    def get_view_state(self) -> dict[str, Any]:
+        """Return versioned layout, search, filters and sort settings."""
+        self._model.check_thread()
+        return {
+            "version": 1,
+            "layout": self.get_column_layout(),
+            "search": self._proxy.query_text,
+            "filters": encode(self._proxy.filters),
+            "sort": [
+                [self._columns[i].key, d == Qt.SortOrder.AscendingOrder]
+                for i, d in self._proxy._ordering.sorts
+            ],
+        }
+
+    def restore_view_state(self, state: Mapping[str, Any]) -> None:
+        """Validate and restore a saved view."""
+        self._model.check_thread()
+        if (
+            type(state.get("version")) is not int
+            or state["version"] != 1
+            or not isinstance(state.get("search"), str)
+        ):
+            raise ValueError("Invalid view state")
+        filters = decode(state["filters"])
+        for f in filters:
+            compile_filter(f, self._proxy.columns)
+        self._sort_indexes(state["sort"])
+        self.restore_column_layout(state["layout"])
+        self.set_sort(state["sort"])
+        self.set_filters(filters)
+        self.search(state["search"])
 
     def clear_search(self) -> None:
         """Leave column filters active and clear the global query."""
@@ -896,11 +1496,7 @@ class DataTable(QWidget):
         return column
 
     def _sync_current_filter(self, column_key: str) -> None:
-        if self._filter_input is not None:
-            if column_key == self._filter_column.currentData():
-                self._refresh_filter_controls()
-            else:
-                self._refresh_filter_count()
+        self._refresh_filter_controls()
 
     def clear_filters(self) -> None:
         """Remove all column filters while leaving global search active."""
@@ -916,6 +1512,148 @@ class DataTable(QWidget):
                 or self._proxy.sortOrder() == Qt.SortOrder.DescendingOrder
             )
             self.sort_by(column.key, ascending)
+
+    def _try_paste(self) -> None:
+        try:
+            self.paste()
+        except (ValueError, TypeError, ArithmeticError, csv.Error) as error:
+            self._show_edit_feedback(str(error))
+
+    def freeze_columns(self, count: int) -> None:
+        """Pin the first count visible columns during horizontal scrolling. Zero unpins."""
+        self._model.check_thread()
+        if type(count) is not int or not 0 <= count <= len(self._columns):
+            raise ValueError("Invalid frozen column count")
+        if self._frozen is None:
+            self._frozen = FrozenView(self)
+        self._frozen.count = count
+        self._frozen.sync()
+
+    def group_by(self, key: str | None, *, subtotal: str | None = None) -> None:
+        """Show expandable matching groups with record details. Pass None to hide."""
+        self._model.check_thread()
+        for name in (key, subtotal):
+            if name is not None and name not in self._column_indexes:
+                raise KeyError(name)
+        if self._groups is None:
+            self._groups = GroupPanel(self)
+            layout = self.layout()
+            assert isinstance(layout, QVBoxLayout)
+            layout.insertWidget(layout.indexOf(self._view), self._groups)
+        self._groups.key = key
+        self._groups.subtotal = subtotal
+        self._groups.refresh()
+
+    def add_toolbar_action(self, label: str, callback: Callable[[list[RowId]], None]) -> None:
+        """Add a host action receiving selected IDs in display order."""
+        self._model.check_thread()
+        button = QPushButton(label, self._toolbar)
+        button.clicked.connect(lambda: callback(self.get_selected_ids()))
+        self._toolbar_layout.insertWidget(self._toolbar_layout.count() - 1, button)
+        self._toolbar.show()
+
+    def add_row_action(self, label: str, callback: Callable[[list[RowId]], None]) -> None:
+        """Add a row context action using current selection, selecting the target if needed."""
+        self._model.check_thread()
+        if not self._row_actions:
+            self._view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self._view.customContextMenuRequested.connect(self._row_menu)
+        self._row_actions[label] = callback
+
+    def _row_menu(self, point: QPoint) -> None:
+        index = self._view.indexAt(point)
+        if not index.isValid():
+            return
+        if not self._view.selectionModel().isSelected(index):
+            self.select_rows([self._model.id_at(self._proxy.record_row_at(index))])
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        for label, callback in self._row_actions.items():
+            menu.addAction(label).triggered.connect(
+                lambda checked=False, fn=callback: fn(self.get_selected_ids())
+            )
+        menu.popup(self._view.viewport().mapToGlobal(point))
+
+    def aggregate(
+        self,
+        column_key: str,
+        operation: Literal["sum", "average", "count"] = "sum",
+        *,
+        scope: Literal["all", "matching", "selected"] = "matching",
+    ) -> Decimal | int | None:
+        """Count non-null values or sum/average finite numbers in the requested scope."""
+        self._model.check_thread()
+        if scope not in ("all", "matching", "selected") or operation not in (
+            "sum",
+            "average",
+            "count",
+        ):
+            raise ValueError("Unknown aggregate operation or scope")
+        column = self._proxy.columns[column_key]
+        rows = (
+            self._selected_source_rows()
+            if scope == "selected"
+            else self._source_rows("all" if scope == "all" else "visible")
+        )
+        values = (self._model.value_at(i, column.key) for i in rows)
+        if operation == "count":
+            return sum(value is not None for value in values)
+        total = Decimal(0)
+        count = 0
+        for value in values:
+            if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+                n = Decimal(str(value))
+                if n.is_finite():
+                    total += n
+                    count += 1
+        if operation == "sum":
+            return total
+        return total / count if count else None
+
+    def show_total(
+        self, column_key: str | None, *, scope: Literal["all", "matching", "selected"] = "matching"
+    ) -> None:
+        """Display a labelled footer sum or remove it with None."""
+        self._model.check_thread()
+        if scope not in ("all", "matching", "selected"):
+            raise ValueError("Unknown scope")
+        if column_key is not None and column_key not in self._column_indexes:
+            raise KeyError(column_key)
+        self._total_key = column_key
+        self._total_scope = scope
+        self._refresh_status()
+
+    def auto_fit(self, *, sample_size: int = 100, maximum: int = 500) -> None:
+        """Size visible columns from a bounded sample of matching records."""
+        self._model.check_thread()
+        if any(type(n) is not int or n < 1 for n in (sample_size, maximum)):
+            raise ValueError("Use positive integer size limits")
+        metrics = self._view.fontMetrics()
+        for key in self.get_column_keys(visible=True):
+            column = self._proxy.columns[key]
+            width = metrics.horizontalAdvance(column.title or "") + 42
+            for row in range(min(sample_size, self.row_count(True))):
+                label = self._proxy.index(row, self._column_indexes[key]).data()
+                width = max(width, metrics.horizontalAdvance(label) + 36)
+            self.set_column_width(key, max(column.min_width, min(maximum, width)))
+
+    def print_table(self, printer: Any, *, scope: Literal["all", "visible"] = "visible") -> None:
+        """Print formatted visible columns to a configured QPrinter with repeating headers."""
+        from .printing import print_table
+
+        self._model.check_thread()
+        columns = [self._proxy.columns[key] for key in self.get_column_keys(visible=True)]
+        print_table(printer, columns, (self._model.fields_at(i) for i in self._source_rows(scope)))
+
+    def export_pdf(self, path: ExportPath, *, scope: Literal["all", "visible"] = "visible") -> None:
+        """Paginate the current visible columns into a PDF."""
+        from PySide6.QtPrintSupport import QPrinter
+
+        self._model.check_thread()
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(str(path))
+        self.print_table(printer, scope=scope)
 
     def get_column_keys(self, *, visible: bool = False) -> list[str]:
         """Return keys in visual order, optionally omitting hidden columns."""
@@ -953,6 +1691,7 @@ class DataTable(QWidget):
         if type(width) is not int or width < self._columns[index].min_width:
             raise ValueError(f"{column_key}: width must be at least min_width")
         self._view.set_fixed_width(index, width)
+        self._proxy.view_changed.emit()
 
     def set_column_stretch(self, column_key: str, enabled: bool = True) -> None:
         """Stretch one column, overriding a fixed width, or release it for manual resizing."""
@@ -960,6 +1699,7 @@ class DataTable(QWidget):
         if type(enabled) is not bool:
             raise TypeError("enabled must be a bool")
         self._view.set_stretch(enabled, index=self._column_indexes[column_key])
+        self._proxy.view_changed.emit()
 
     def set_stretch_columns(self, enabled: bool = True) -> None:
         """Stretch all non-fixed columns or return stretched columns to manual resizing."""
@@ -967,11 +1707,13 @@ class DataTable(QWidget):
         if type(enabled) is not bool:
             raise TypeError("enabled must be a bool")
         self._view.set_stretch(enabled)
+        self._proxy.view_changed.emit()
 
     def reset_column_layout(self) -> None:
         """Restore the original order, visibility and sizing from construction."""
         self._model.check_thread()
         self._view.reset_column_layout()
+        self._proxy.view_changed.emit()
 
     def set_column_delegate(
         self, column_key: str, factory: Callable[[QTableView], QAbstractItemDelegate] | None
@@ -1039,11 +1781,33 @@ class DataTable(QWidget):
             known.append({"key": key, "width": width, "visible": visible, "sizing": sizing})
             seen.add(key)
         self._view.restore_column_layout(known)
+        self._proxy.view_changed.emit()
 
     def set_theme(self, theme: ThemeName | ThemeConfig) -> None:
         """Apply a light, dark, system-following or customised theme."""
         self._model.check_thread()
         self._theme.set_theme(theme)
+        self._controls.icons()
+        if self._frozen:
+            self._frozen.sync()
+
+    def import_csv(
+        self, path: ExportPath, *, mapping: Mapping[str, str] | None = None, delimiter: str = ","
+    ) -> list[RowId]:
+        """Append a validated UTF-8 file atomically. Map file headings to field keys."""
+        with closing(read_csv(path, delimiter)) as rows:
+            return append_file(self._model, rows, mapping)
+
+    def import_excel(
+        self,
+        path: ExportPath,
+        *,
+        mapping: Mapping[str, str] | None = None,
+        sheet: str | None = None,
+    ) -> list[RowId]:
+        """Append validated literal cells from the active or named XLSX sheet."""
+        with closing(read_excel(path, sheet)) as rows:
+            return append_file(self._model, rows, mapping)
 
     def export_csv(
         self,

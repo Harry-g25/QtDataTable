@@ -2,7 +2,10 @@
 
 ## Column configuration
 
-Pass a dictionary or a `ColumnConfig` instance for each configured column.
+Start with `Column("customer").title("Customer").primary().stretch()`.
+Strings, mappings, `ColumnConfig` and `TableColumn` are also supported.
+The [column guide](api-reference.md#editing-and-presentation) covers lookup
+labels, validators, computed fields and conditional styling.
 
 | Field | Default and behaviour |
 | --- | --- |
@@ -21,6 +24,12 @@ Pass a dictionary or a `ColumnConfig` instance for each configured column.
 | `badges` | Optional mapping keyed by status text. Values may be `BadgeStyle` instances or dictionaries. |
 | `validator` | Optional callable for parsed edits. Return `None` to accept or a message to reject. Programmatic row input retains its permissive scalar rules. |
 | `formatter` | Optional callable returning display text for nonempty raw values. Choose either `format` or `formatter`. The result also feeds tooltips, search and formatted row copy. |
+| `choices` | Mapping of raw keys to unique display labels. Use `.lookup()` for foreign keys. |
+| `compute`, `dependencies` | A pure function of the row and the keys whose changes require recalculation. |
+| `checks`, `row_validator` | Additional field checks and an optional function of the parsed value and candidate record. |
+| `presentation`, `action_label` | A presentation such as `"progress"`, `"checkbox"` or `"button"` and an optional caption. |
+| `style`, `primary` | Conditional cell style and additional emphasis. |
+| `locale_name` | Override the table locale for this column. Explicit format strings take precedence. |
 
 ## Column sizing
 
@@ -73,8 +82,8 @@ selection and focus feedback, and submit edits via the Qt model's edit role.
 
 Built-in statuses include Completed, In Progress, Pending, Failed and
 Cancelled. Unknown statuses use a neutral badge. Keys are matched
-case-insensitively, and badge text automatically switches between black and
-white for contrast with the background.
+case-insensitively, and built-in badges have theme-specific text and fill colours.
+Custom backgrounds use black or white for contrast unless you set a foreground.
 
 ```python
 status = ColumnConfig(
@@ -91,8 +100,41 @@ status = ColumnConfig(
 )
 ```
 
-`BadgeStyle` accepts an optional `label`, `background` and `dark_background`.
+`BadgeStyle` accepts optional `label`, `background`, `dark_background`, `foreground` and `dark_foreground` values.
 If the dark colour is omitted, a supplied background applies to both themes.
+
+## Conditional styling and actions
+
+```python
+from qtdatatable import CellStyle, Column, DataTable
+
+
+def overdue(row):
+    if row.get("days_late", 0) > 0:
+        return CellStyle(foreground="#91271b", background="#fff0e9", bold=True)
+    return None
+
+
+jobs = DataTable(
+    columns=[
+        Column("customer").primary().stretch(),
+        Column("days_late").integer().style(overdue),
+        Column("progress").progress(),
+        Column("approved").checkbox().editable(),
+        Column("open").action("Open").no_filter().no_sort(),
+    ],
+    row_key="id",
+    theme="light",
+)
+jobs.action_triggered.connect(lambda ident, key: print(key, jobs.get_row(ident)))
+```
+
+Use `row_style=overdue` to apply the same rule across columns. A cell
+rule takes precedence if it returns a style. Selection and hover override
+conditional colours. Pick colours with enough contrast in both themes if
+your app switches palettes. Rules run while painting, so avoid I/O or
+expensive lookups. Actions emit the record ID and key. The host chooses
+which form or link to open.
 
 ## Themes
 
@@ -115,6 +157,10 @@ table.set_theme(
     )
 )
 ```
+
+Set `separators=False` for uninterrupted row backgrounds and
+`status_text` to adjust the footer colour. For a working dark and light
+comparison, run `python examples/theme_showcase.py`.
 
 The optional colour fields are `background`, `text`, `header_background`,
 `header_text`, `border`, `selected`, `selected_text`, `hovered`, and

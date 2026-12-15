@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "QtDataTable"
-version = "1.0.0"
+version = "2.0.0"
 description = "A reusable, model-view data table widget for PySide6 applications"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -20,7 +20,8 @@ classifiers = [
 [project.urls]
 Source = "https://github.com/Harry-g25/QtDataTable"
 Issues = "https://github.com/Harry-g25/QtDataTable/issues"
-Documentation = "https://github.com/Harry-g25/QtDataTable/tree/master/docs"
+Documentation = "https://harry-g25.github.io/QtDataTable/"
+Changelog = "https://harry-g25.github.io/QtDataTable/#release-notes"
 
 [project.optional-dependencies]
 dev = [
@@ -28,11 +29,14 @@ dev = [
     "mypy>=1.15",
     "pytest>=8.4",
     "pytest-qt>=4.5",
+    "pytest-cov>=6",
     "ruff>=0.11",
     "twine>=6.2",
 ]
 excel = ["openpyxl>=3.1,<4"]
 benchmark = ["psutil>=5.9"]
+docs = ["Markdown==3.11.4", "Pillow>=11", "Pygments==2.21.0"]
+frames = ["pandas>=2", "polars>=1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

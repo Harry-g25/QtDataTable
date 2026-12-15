@@ -1,20 +1,32 @@
 """Paint specialised cells using Qt's item view delegate."""
 
 from functools import lru_cache
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 from PySide6.QtCore import QAbstractItemModel, QEvent, QObject, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFocusEvent, QFont, QFontMetrics, QKeyEvent, QPainter, QPalette
+from PySide6.QtGui import (
+    QColor,
+    QFocusEvent,
+    QFont,
+    QFontMetrics,
+    QKeyEvent,
+    QPainter,
+    QPalette,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QLineEdit,
+    QPlainTextEdit,
     QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QWidget,
 )
 
+from .columns import Rule
+from .controls import ChoiceBox
 from .formatters import badge_style, format_value
 from .model import DataTableModel, Index
 from .proxy import DataTableProxyModel
@@ -52,18 +64,26 @@ class DataTableDelegate(QStyledItemDelegate):
         self._proxy = proxy
         self._theme = theme
         self._view = parent
+        self.row_style: Rule | None = None
 
     def createEditor(self, parent: QWidget, option: QStyleOptionViewItem, index: Index) -> QWidget:
         logical_column = index.column()
         column = self._model.columns[logical_column]
-        if column.type == "boolean":
-            editor = QComboBox(parent)
+        if column.presentation == "multiline":
+            area = QPlainTextEdit(parent)
+            area.setAccessibleName(column.title or column.key)
+            return area
+        if column.type == "boolean" or column.choices:
+            editor = ChoiceBox(parent)
             editor.addItem("Blank", None)
-            editor.addItem("Yes", True)
-            editor.addItem("No", False)
+            for key, label in (
+                column.choices or {True: self.tr("Yes"), False: self.tr("No")}
+            ).items():
+                editor.addItem(label, key)
             editor.setAccessibleName(column.title or column.key)
             return editor
         line = QLineEdit(parent)
+        line.setAlignment(self._model.alignment_at(logical_column))
         line.setAccessibleName(column.title or column.key)
         if column.type in ("date", "datetime"):
             line.setPlaceholderText("YYYY-MM-DD" if column.type == "date" else "YYYY-MM-DD HH:MM")
@@ -71,11 +91,18 @@ class DataTableDelegate(QStyledItemDelegate):
 
     def setEditorData(self, editor: QWidget, index: Index) -> None:
         value = index.data(Qt.ItemDataRole.EditRole)
-        if isinstance(editor, QComboBox):
-            if value is None or isinstance(value, bool):
-                editor.setCurrentIndex(1 if value is True else 2 if value is False else 0)
+        if isinstance(editor, QPlainTextEdit):
+            editor.setPlainText(str(value or ""))
+        elif isinstance(editor, QComboBox):
+            raw = self._model.value_at(
+                self._proxy.record_row_at(index), self._model.columns[index.column()].key
+            )
+            for i in range(editor.count()):
+                if editor.itemData(i) == raw and type(editor.itemData(i)) is type(raw):
+                    editor.setCurrentIndex(i)
+                    break
             else:
-                editor.addItem(str(value), value)
+                editor.addItem(str(raw), raw)
                 editor.setCurrentIndex(editor.count() - 1)
         elif isinstance(editor, QLineEdit):
             editor.setText("" if value is None else str(value))
@@ -84,6 +111,8 @@ class DataTableDelegate(QStyledItemDelegate):
     def setModelData(self, editor: QWidget, model: QAbstractItemModel, index: Index) -> None:
         if isinstance(editor, QComboBox):
             value = editor.currentData()
+        elif isinstance(editor, QPlainTextEdit):
+            value = editor.toPlainText()
         elif isinstance(editor, QLineEdit):
             value = editor.text()
         else:
@@ -95,10 +124,16 @@ class DataTableDelegate(QStyledItemDelegate):
         self.edit_feedback.emit(message)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if not isinstance(watched, (QLineEdit, QComboBox)):
+        if not isinstance(watched, (QLineEdit, QComboBox, QPlainTextEdit)):
             return super().eventFilter(watched, event)
         hints = self.EndEditHint
         if isinstance(event, QKeyEvent) and event.type() == QEvent.Type.KeyPress:
+            if (
+                isinstance(watched, QPlainTextEdit)
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+                and not event.modifiers()
+            ):
+                return False
             submission_keys: dict[int, QStyledItemDelegate.EndEditHint] = {
                 Qt.Key.Key_Return: hints.SubmitModelCache,
                 Qt.Key.Key_Enter: hints.SubmitModelCache,
@@ -137,16 +172,36 @@ class DataTableDelegate(QStyledItemDelegate):
         states = QStyle.StateFlag
         selected = bool(cast(_ViewItemFields, option).state & states.State_Selected)
         hovered = self._view.hovered_row == index.row()
-        value = self._model.value_at(self._proxy.record_row_at(index), column.key)
+        row = self._proxy.record_row_at(index)
+        value = self._model.value_at(row, column.key)
+        kind = column.presentation
         draw_badge = column.type == "badge" and value is not None and value != ""
         style_option = QStyleOptionViewItem(option)
         cell = cast(_ViewItemFields, style_option)
         label = format_value(value, column)
         cell.displayAlignment = self._model.alignment_at(logical_column)
-        cell.text = "" if draw_badge else label
+        if kind == "checkbox":
+            label = ("☑ " if value else "☐ ") + label
+        if kind == "tags":
+            label = "  ·  ".join(t.strip() for t in label.split(","))
+        cell.text = "" if draw_badge or kind in ("thumbnail", "button", "multiline") else label
         features = QStyleOptionViewItem.ViewItemFeature
         cell.features |= features.HasDisplay
         roles = QPalette.ColorRole
+        conditional = None
+        if column.style or self.row_style:
+            snapshot = self._model.snapshot(row)
+            if column.style:
+                conditional = column.style(snapshot)
+            if conditional is None and self.row_style:
+                conditional = self.row_style(snapshot)
+        if column.primary or (conditional and conditional.bold) or kind == "link":
+            font = QFont(cell.font)
+            if kind == "link":
+                font.setUnderline(True)
+            else:
+                font.setWeight(QFont.Weight.DemiBold)
+            cell.font = font
         if selected:
             group = (
                 QPalette.ColorGroup.Active
@@ -165,11 +220,38 @@ class DataTableDelegate(QStyledItemDelegate):
                 )
         elif hovered:
             painter.fillRect(cell.rect, self._theme.hovered)
+        elif conditional and conditional.background:
+            painter.fillRect(cell.rect, QColor(conditional.background))
         elif cell.features & features.Alternate:
             painter.fillRect(cell.rect, cell.palette.brush(roles.AlternateBase))
+        if not selected:
+            if conditional and conditional.foreground and not hovered:
+                cell.palette.setColor(roles.Text, QColor(conditional.foreground))
+            elif kind == "link":
+                cell.palette.setColor(roles.Text, self._theme.focus)
+            elif column.key == self._model.row_key and not column.primary:
+                cell.palette.setColor(roles.Text, cell.palette.color(roles.ButtonText))
         cell.state &= ~(states.State_Selected | states.State_MouseOver)
         cell.features &= ~features.Alternate
-        original = cell.rect
+        original = QRect(cell.rect)
+        if self._theme.separators:
+            painter.fillRect(
+                original.left(), original.bottom(), original.width(), 1, self._theme.border
+            )
+        if selected and self._view.horizontalHeader().sectionPosition(logical_column) == 0:
+            painter.fillRect(
+                original.right() - 2 if self._view.isRightToLeft() else original.left(),
+                original.top(),
+                3,
+                original.height(),
+                self._theme.focus,
+            )
+        if self._model.modified(row, column.key):
+            painter.fillRect(original.right() - 5, original.top() + 2, 4, 4, self._theme.focus)
+        if self._model.errors and self._model.stored_id(row) in self._model.errors:
+            painter.fillRect(
+                original.left(), original.bottom() - 1, original.width(), 2, self._theme.error
+            )
         padding = self._theme.cell_padding
         cell.rect = cell.rect.adjusted(padding, 0, -padding, 0)
         if cell.rect.width() <= 0:
@@ -177,6 +259,30 @@ class DataTableDelegate(QStyledItemDelegate):
         widget = cell.widget
         style = widget.style() if widget is not None else QApplication.style()
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, style_option, painter, widget)
+        if kind == "progress" and value is not None:
+            self._progress(painter, cell, value, label, column.percentage_input == "points")
+        if kind == "thumbnail" and isinstance(value, str) and value:
+            pixmap = QPixmap(value)
+            if not pixmap.isNull():
+                scaled = pixmap.scaled(
+                    cell.rect.size(),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                painter.drawPixmap(cell.rect.topLeft(), scaled)
+        if kind in ("button", "multiline"):
+            painter.save()
+            painter.setPen(cell.palette.color(roles.Text))
+            painter.setFont(cell.font)
+            if kind == "button":
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                painter.drawRoundedRect(cell.rect.adjusted(1, 4, -1, -4), 5, 5)
+                painter.drawText(cell.rect, int(Qt.AlignmentFlag.AlignCenter), label)
+            else:
+                painter.drawText(
+                    cell.rect, int(cell.displayAlignment) | int(Qt.TextFlag.TextWordWrap), label
+                )
+            painter.restore()
         if draw_badge:
             colors = badge_style(value, column)
             background = (
@@ -184,13 +290,44 @@ class DataTableDelegate(QStyledItemDelegate):
                 if self._theme.dark
                 else colors.background or "#e4e9f0"
             )
-            self._paint_badge(painter, cell, label, *_badge_colors(background))
+            foreground = colors.dark_foreground if self._theme.dark else colors.foreground
+            self._paint_badge(painter, cell, label, *_badge_colors(background, foreground))
         if cell.state & states.State_HasFocus:
             painter.save()
             painter.setPen(self._theme.focus)
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRect(original.adjusted(1, 1, -2, -2))
             painter.restore()
+
+    def _progress(
+        self, painter: QPainter, cell: _ViewItemFields, value: Any, label: str, points: bool
+    ) -> None:
+        try:
+            fraction = max(0.0, min(1.0, float(value) / (100 if points else 1)))
+        except (ValueError, TypeError, OverflowError):
+            return
+        width = (
+            cell.rect.width()
+            - max(
+                cell.fontMetrics.horizontalAdvance("100%"),
+                cell.fontMetrics.horizontalAdvance(label),
+            )
+            - 16
+        )
+        if width < 16:
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        track = QRectF(cell.rect.left() + 3, cell.rect.center().y() - 2.5, width, 5)
+        if cell.direction == Qt.LayoutDirection.RightToLeft:
+            track.moveRight(cell.rect.right() - 3)
+        painter.setBrush(self._theme.border)
+        painter.drawRoundedRect(track, 2.5, 2.5)
+        track.setWidth(width * fraction)
+        painter.setBrush(self._theme.focus)
+        painter.drawRoundedRect(track, 2.5, 2.5)
+        painter.restore()
 
     def _paint_badge(
         self,
@@ -227,9 +364,9 @@ class DataTableDelegate(QStyledItemDelegate):
 
 
 @lru_cache(maxsize=64)
-def _badge_colors(color: str) -> tuple[QColor, QColor]:
+def _badge_colors(color: str, foreground: str | None = None) -> tuple[QColor, QColor]:
     background = QColor(color)
-    return background, _contrast_text(background)
+    return background, QColor(foreground) if foreground else _contrast_text(background)
 
 
 def _contrast_text(background: QColor) -> QColor:

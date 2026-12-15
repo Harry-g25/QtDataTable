@@ -1,57 +1,73 @@
 """View geometry and hover tracking independent of data and selection."""
 
-from typing import Protocol, cast
+from typing import Any
 
-from PySide6.QtCore import QEvent, QPointF, QRect, Qt
-from PySide6.QtGui import QMouseEvent, QPainter, QPalette, QPen, QPolygonF
-from PySide6.QtWidgets import QHeaderView, QStyle, QStyleOptionHeader, QTableView, QWidget
+from PySide6.QtCore import QEvent, QRect, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFontMetrics,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPalette,
+)
+from PySide6.QtWidgets import QHeaderView, QStyle, QTableView, QWidget
 
 from .columns import ColumnConfig, ColumnLayout, ColumnLayoutEntry
 
 
-class _HeaderFields(Protocol):
-    """QStyleOptionHeader fields omitted from the Qt 6.10 typing stubs."""
-
-    rect: QRect
-    sortIndicator: QStyleOptionHeader.SortIndicator
-
-
 class _TableHeader(QHeaderView):
     def paintSection(self, painter: QPainter, rect: QRect, logicalIndex: int) -> None:
-        if not self.isSortIndicatorShown() or self.sortIndicatorSection() != logicalIndex:
-            super().paintSection(painter, rect, logicalIndex)
+        if not rect.isValid():
             return
-
-        option = QStyleOptionHeader()
-        self.initStyleOption(option)
-        self.initStyleOptionForIndex(option, logicalIndex)
-        fields = cast(_HeaderFields, option)
-        fields.rect = rect
-        fields.sortIndicator = QStyleOptionHeader.SortIndicator.None_
         painter.save()
-        self.style().drawControl(QStyle.ControlElement.CE_Header, option, painter, self)
-        if rect.width() >= 24:
-            rtl = self.layoutDirection() == Qt.LayoutDirection.RightToLeft
-            x = rect.left() + 10 if rtl else rect.right() - 10
-            y = rect.center().y()
-            step = 2.5 if self.sortIndicatorOrder() == Qt.SortOrder.AscendingOrder else -2.5
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            pen = QPen(self.palette().color(QPalette.ColorRole.ButtonText), 1.5)
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            painter.setPen(pen)
-            painter.drawPolyline(
-                QPolygonF(
-                    [
-                        QPointF(x - 4, y + step),
-                        QPointF(x, y - step),
-                        QPointF(x + 4, y + step),
-                    ]
-                )
+        painter.setClipRect(rect, Qt.ClipOperation.IntersectClip)
+        palette = self.palette()
+        painter.fillRect(rect, palette.color(QPalette.ColorRole.Button))
+        model: Any = self.model()
+        sorts = model._ordering.sorts if self.isSortIndicatorShown() else ()
+        active = dict(sorts)
+        index = logicalIndex
+        column = model._model.columns[index]
+        align = model._model.alignment_at(index)
+        inset = self.property("inset") or 10
+        rtl = self.isRightToLeft()
+        bounds = rect.adjusted(inset, 0, -inset, 0)
+        painter.setPen(QColor(self.property("divider")))
+        painter.drawLine(rect.bottomLeft(), rect.bottomRight())
+        if self.visualIndex(index) < self.count() - 1:
+            x = rect.left() if rtl else rect.right()
+            painter.drawLine(
+                x, rect.top() + rect.height() // 3, x, rect.bottom() - rect.height() // 3
             )
+        font = self.font()
+        font.setWeight(font.Weight.DemiBold)
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        color = (
+            QColor(self.property("accent"))
+            if index in active
+            else palette.color(QPalette.ColorRole.ButtonText)
+        )
+        painter.setPen(color)
+        arrow = ""
+        if index in active:
+            arrow = ("↑" if active[index] == Qt.SortOrder.AscendingOrder else "↓") + (
+                str(list(active).index(index) + 1) if len(active) > 1 else ""
+            )
+        reserved = metrics.horizontalAdvance(" " + arrow) if arrow else 0
+        label = metrics.elidedText(
+            column.title or "", Qt.TextElideMode.ElideRight, max(0, bounds.width() - reserved)
+        )
+        trailing = bool(align & Qt.AlignmentFlag.AlignRight)
+        text = (arrow + " " + label if trailing != rtl else label + " " + arrow) if arrow else label
+        painter.drawText(bounds, int(QStyle.visualAlignment(self.layoutDirection(), align)), text)
         painter.restore()
 
 
 class TableView(QTableView):
+    action_key = Signal(object)
+
     def __init__(self, columns: tuple[ColumnConfig, ...], parent: QWidget) -> None:
         super().__init__(parent)
         self._columns = columns
@@ -192,6 +208,28 @@ class TableView(QTableView):
         finally:
             self._resizing = False
         self._resize_stretched()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        index = self.currentIndex()
+        if (
+            index.isValid()
+            and not event.modifiers()
+            and self._columns[index.column()].presentation in ("button", "link", "icon")
+            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
+        ):
+            self.action_key.emit(index)
+            return
+        if index.isValid() and not event.modifiers() and index.flags() & Qt.ItemFlag.ItemIsEditable:
+            if event.key() in (Qt.Key.Key_F2, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.edit(index)
+                return
+            if (
+                event.key() == Qt.Key.Key_Space
+                and self._columns[index.column()].presentation == "checkbox"
+            ):
+                self.model().setData(index, not index.data(Qt.ItemDataRole.EditRole))
+                return
+        super().keyPressEvent(event)
 
     def viewportEvent(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.MouseMove and isinstance(event, QMouseEvent):

@@ -152,7 +152,9 @@ def test_header_and_rows_resize_on_first_theme_application(qtbot, sorted_header)
     header = view.horizontalHeader()
     sizes = []
     for font_size in (10, 20, 10):
-        table.set_theme(ThemeConfig(mode="light", font_family="Segoe UI", font_size=font_size))
+        table.set_theme(
+            ThemeConfig(mode="light", font_family=QApplication.font().family(), font_size=font_size)
+        )
         QApplication.processEvents()
         assert header.font().pointSize() == view.font().pointSize() == font_size
         assert view.rowHeight(0) >= view.fontMetrics().height() + 8

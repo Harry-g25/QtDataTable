@@ -3,15 +3,20 @@ from decimal import Decimal
 
 from PySide6.QtWidgets import QApplication
 
-from qtdatatable import DataTable
+from qtdatatable import Column, DataTable
 
 COLUMNS = [
-    {"key": "job", "title": "Job no.", "width": 105},
-    {"key": "customer", "title": "Customer", "stretch": True, "min_width": 190},
-    {"key": "status", "title": "Status", "type": "badge", "width": 134},
-    {"key": "value", "title": "Job value", "type": "currency", "width": 130},
-    {"key": "due", "title": "Due date", "type": "date", "format": "%d %b %Y", "width": 135},
-    {"key": "progress", "title": "Progress", "type": "percentage", "width": 92},
+    Column("job").title("Job no.").width(105),
+    Column("customer").title("Customer").primary().stretch().min_width(190),
+    Column("status")
+    .title("Status")
+    .badge()
+    .choices(["Completed", "In Progress", "Pending", "Failed", "Cancelled"])
+    .editable()
+    .width(160),
+    Column("value").title("Job value").currency().width(145),
+    Column("due").title("Due date").date("%d %b %Y").width(145),
+    Column("progress").title("Progress").progress().width(165),
 ]
 
 ROWS = [
@@ -34,8 +39,16 @@ ROWS = [
 
 if __name__ == "__main__":
     app = QApplication([])
-    table = DataTable(columns=COLUMNS, data=ROWS, row_key="job", alternating_rows=True)
+    table = DataTable(
+        columns=COLUMNS,
+        data=ROWS,
+        row_key="job",
+        show_row_count=True,
+        ribbon=["search", "filters", "columns"],
+    )
     table.setWindowTitle("Job register")
-    table.resize(920, 340)
+    table.resize(1060, 410)
+    table.sort_by("due")
+    table.show_total("value")
     table.show()
     raise SystemExit(app.exec())

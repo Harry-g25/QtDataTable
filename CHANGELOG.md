@@ -1,6 +1,47 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+
+Version 2.0 adds spreadsheet editing, query-backed tables and transaction
+support for applications that save changes. Review the
+[upgrade guide](https://harry-g25.github.io/QtDataTable/#migration)
+for ribbon defaults, conflict handling and keyboard bindings.
+
+- Keep page navigation and matching exports on the last successful query.
+  Prevent a failed first filtered query from exporting every row.
+  Reject incomplete pages and changing export counts before replacing a CSV.
+- Batch async search preparation, load group details on expansion, refresh
+  live badge choices and add searchable long header filter lists.
+- Add optional pagination controls, automatic QSettings views, unsaved counts,
+  keyboard shortcut overrides, cell selection and undoable find and replace.
+- Import CSV and XLSX files with heading mapping and row diagnostics.
+- Load JSON from HTTP APIs with `load_api()` or reusable `JsonApiSource`.
+  Map nested records on a worker and repeat requests with `refresh()`.
+- Browse paginated JSON APIs with `load_paged_api()`. Discover response
+  arrays and totals, request pages on demand, and customise the endpoint
+  parameters, page cache and controls.
+- Generate a searchable manual with 19 guides, an API index, release notes
+  and 13 examples. Test the published walkthroughs and add coverage reports
+  and performance budgets.
+
+- Add an ordered, configurable ribbon with Search, Filters and Columns by
+  default. Use `ribbon=[]` to hide all three. Refresh the two themes, system
+  palette, footer, menus, badges, editors and compact spacing.
+- Protect local edits from delayed loads. Add keyed sync, cancellable
+  incremental loading, DB-API cursor iteration and count-only completion.
+- Add configurable search columns and cache budget, snapshot-based background
+  matching, faster date formatting, row copies and scattered sorted deletions.
+- Add choices, foreign key labels, computed fields, row-aware validation,
+  styling rules, actions, typed cell displays, undo, redo and rectangular paste.
+- Track pending changes, accept or revert them and display save errors.
+  Add SQL load and refresh, optional dataframe adapters and an SQLite
+  invoice example with transactional version checks.
+- Add nested predicates, distinct header filters, saved views, multi-key
+  sorting, scoped aggregates, expandable groups, frozen columns, sampled
+  sizing, localised display, custom actions and print/PDF support.
+- Add a page provider protocol, SQLite implementation, bounded cache and
+  cancellable streaming CSV export for complete queries.
+- Extend CI to macOS and Linux and record comparable benchmark results.
 
 - Add table-wide column stretching, runtime sizing controls, header actions
   and a reset to the original column layout.

@@ -1,9 +1,15 @@
-# QtDataTable
+# QtDataTable 2.0
 
 QtDataTable is a reusable PySide6 widget for displaying and editing business
 data. Pass column definitions and rows to get a table with sorting, search,
 selection and optional filters. QtDataTable handles the Qt model, proxy and
 delegate internally.
+
+[All guides](https://harry-g25.github.io/QtDataTable/#all-guides) · [API reference](https://harry-g25.github.io/QtDataTable/#api-reference) · [Migration from 1.0](https://harry-g25.github.io/QtDataTable/#migration) · [Troubleshooting](https://harry-g25.github.io/QtDataTable/#troubleshooting)
+
+![Job register filtering customers, sorting balances and switching themes](https://harry-g25.github.io/QtDataTable/assets/register.gif)
+
+[Light screenshot](https://harry-g25.github.io/QtDataTable/assets/register-light.png) · [Dark screenshot](https://harry-g25.github.io/QtDataTable/assets/register-dark.png)
 
 ## Install
 
@@ -11,23 +17,34 @@ Use Python 3.11 or newer in a virtual environment. QtDataTable installs
 PySide6 Essentials as a dependency.
 
 ```powershell
-python -m pip install QtDataTable
+python -m pip install "QtDataTable>=2.0,<3"
 ```
 
-Use `"QtDataTable[excel]"` to add Excel export. To install from a source
-checkout, run `python -m pip install .` in the project directory.
+For XLSX import and export, install `QtDataTable[excel]`. The optional
+`frames` extra adds pandas and Polars. To run the bundled examples from
+a source checkout, use the following commands from the project root.
+
+```sh
+python -m pip install -e ".[excel]"
+python examples/business_table.py
+```
+
+Read the [searchable manual](https://harry-g25.github.io/QtDataTable/) or
+open `docs/index.html` locally. Press **/** to find a method or topic.
+The [API index](https://harry-g25.github.io/QtDataTable/#api-index) contains
+direct links to signatures. The examples section includes complete source files.
 
 ## Quick start
 
 ```python
 from PySide6.QtWidgets import QApplication
-from qtdatatable import DataTable
+from qtdatatable import Column, DataTable
 
 app = QApplication([])
 table = DataTable(
-    columns=["Name", "Age"],
+    columns=[Column("Name").width(220), Column("Age").integer()],
     data=[["Alice", 30], ["Bob", 25]],
-    stretch_columns=True,
+    editable=True,
 )
 table.resize(480, 260)
 table.show()
@@ -36,6 +53,27 @@ app.exec()
 
 In an existing app, pass the parent widget to `DataTable(parent, ...)` and add
 the table to the parent's layout. Reuse your application's `QApplication`.
+
+## Choose a workflow
+
+| I want to… | Guide | Run from the checkout |
+| --- | --- | --- |
+| Sort, filter and summarise business records | [Working with records](https://harry-g25.github.io/QtDataTable/#working-with-records) | `python examples/business_table.py` |
+| Select cells, paste, replace text and undo edits | [Editing workflows](https://harry-g25.github.io/QtDataTable/#editing-workflows) | `python examples/spreadsheet.py` |
+| Map CSV and Excel fields into a table | [Files and export](https://harry-g25.github.io/QtDataTable/#files-and-export) | `python examples/spreadsheet.py` |
+| Query a database and save with version checks | [SQL and saving](https://harry-g25.github.io/QtDataTable/#sql-and-saving) | `python examples/sqlite_invoices.py` |
+| Load and refresh JSON records from an API | [Load records from HTTP APIs](https://harry-g25.github.io/QtDataTable/#http-apis) | `python examples/api_table.py` |
+| Browse a large result without loading all rows | [Paging](https://harry-g25.github.io/QtDataTable/#page-a-large-query) | `python examples/pagination.py` |
+| Customise appearance and controls | [Customisation](https://harry-g25.github.io/QtDataTable/#customisation) | `python examples/theme_showcase.py` |
+
+## Configure the ribbon
+
+Search, Filters and Columns appear by default. Supply an ordered subset with
+`ribbon=["search", "columns"]`, or use `ribbon=[]` for an embedded table.
+Call `table.set_ribbon(...)`, `table.add_ribbon_item("filters")` or
+`table.remove_ribbon_item("search")` while the widget is open. Hiding a control
+keeps its applied values. The application sets the theme and spacing through
+`ThemeConfig(mode="system", density="compact")`.
 
 ## Fill the available width
 
@@ -112,6 +150,62 @@ table.update_selected_rows({"status": "In Progress"})
 Cell and column reads skip unrelated fields. Looking up matching IDs leaves
 the current search, filters and sort intact.
 
+### Edit a spreadsheet
+
+```python
+from PySide6.QtCore import QSettings
+
+sheet = DataTable(
+    columns=[Column("part").editable().required(), Column("bin").editable()],
+    data=[["Bearing", "A"], ["Seal", "B"]],
+    selection_mode="cells",
+    show_changes=True,
+)
+sheet.bind_settings(QSettings("ExampleCo", "Stock"), "sheet/view-v1")
+sheet.set_shortcut("replace", "Ctrl+H")
+sheet.changes_changed.connect(lambda count: print(count, "unsaved rows"))
+sheet.select_cells(1, "bin", 2, "bin")
+sheet.paste("Rack A\nRack B")
+sheet.replace_text("Rack", "Shelf", all_matches=True)
+sheet.undo()
+```
+
+Use `import_csv()` or `import_excel()` to append validated records. The
+[import guide](https://harry-g25.github.io/QtDataTable/#files-and-export) explains heading mapping and
+row diagnostics. `bind_settings()` stores applied search, filters, sort
+and column layout. Your application owns data storage.
+
+## Refresh and save
+
+Load JSON in the background with `table.load_api(url, rows_path="data.items")`.
+Leave out `rows_path` for a top-level array of records. Use `map_row` to
+rename or convert fields, and `table.refresh()` to repeat the request.
+For a paginated endpoint, call `table.load_paged_api(url)` to fetch pages
+on demand and show navigation. Customise request parameters or hide the
+controls when the host application supplies its own.
+See the [API walkthrough](https://harry-g25.github.io/QtDataTable/#http-apis).
+
+Use `table.sync_rows(records, remove_missing=True)` to reconcile a complete
+snapshot by `row_key`. For a partial refresh omit `remove_missing`. Background
+loads keep newer local changes by default. Set `conflict_policy="report"`
+to receive a `LoadConflictError` through `on_error`.
+
+```python
+# connect is the application's connection factory.
+table.load_sql(connect, "SELECT * FROM jobs WHERE office = ?", ("Cardiff",))
+
+
+def on_save_clicked():
+    pending = table.get_changes()
+    save_in_transaction(pending)
+    table.accept_changes()
+```
+
+Call `accept_changes()` after commit or `revert_changes()` to discard pending
+edits. The [SQLite register](https://harry-g25.github.io/QtDataTable/#sqlite-invoices) demonstrates version
+checks, rollback, validation, foreign keys and CSV export. For large queries
+see [page requests and exports](https://harry-g25.github.io/QtDataTable/#query-backed-tables).
+
 ## Features and examples
 
 - Click a sortable header to change its sort direction. Use Ctrl or Shift for
@@ -125,7 +219,7 @@ the current search, filters and sort intact.
   `percentage`, `date`, `datetime`, `boolean` and `badge` types. Currency uses
   major units. Percentages use fractions by default, so `0.25` displays as
   `25%`. Set `percentage_input="points"` to store `25` for `25%`.
-- Set `editable=True` and double-click a cell or press F2 to edit. Connect
+- Set `editable=True` and double-click a cell or press F2 or Return to edit. Connect
   `data_changed` to receive the row ID, field key, old and new values. Invalid
   input remains available for correction.
 - Use `export_csv("jobs.csv", scope="visible")` for the current view.
@@ -139,14 +233,20 @@ Run any example from the checkout after installing the package.
 | --- | --- |
 | `python examples/basic_table.py` | A table using positional rows |
 | `python examples/selection_helpers.py` | Stretching columns and updating a selection by ID |
+| `python examples/sqlite_invoices.py` | Editing, filtering, saving and exporting invoices |
 | `python examples/business_table.py` | A job register with badges, value, due date and progress |
 | `python examples/search_filter.py` | Combined search and column filters |
 | `python examples/editable_table.py` | Validated edits and feedback |
+| `python examples/spreadsheet.py` | Cell selections, import, replacement and stored views |
+| `python examples/pagination.py` | Querying a job history a page at a time |
 | `python examples/theme_showcase.py` | Switching themes at runtime |
 | `python examples/large_dataset.py` | Browsing 50,000 records |
 | `python examples/worker_fetch.py` | Background fetching, cancellation and stale-result handling |
 
 ## Troubleshooting
+
+See [diagnostics by symptom](https://harry-g25.github.io/QtDataTable/#troubleshooting) and the
+[upgrade checklist](https://harry-g25.github.io/QtDataTable/#migration).
 
 - If you see “Must construct a QApplication before a QWidget,” create
   `QApplication` before the table and retain it for the application's lifetime.
@@ -158,12 +258,12 @@ Run any example from the checkout after installing the package.
 - If an edit is unavailable, check the table and column `editable` settings.
   A configured row-key field is read-only in the UI.
 
-[Getting started](https://github.com/Harry-g25/QtDataTable/blob/master/docs/getting-started.md) ·
-[API reference](https://github.com/Harry-g25/QtDataTable/blob/master/docs/api-reference.md) ·
-[Customisation](https://github.com/Harry-g25/QtDataTable/blob/master/docs/customisation.md) ·
-[Architecture](https://github.com/Harry-g25/QtDataTable/blob/master/docs/architecture.md) ·
-[Benchmarks](https://github.com/Harry-g25/QtDataTable/blob/master/docs/benchmarks.md) ·
-[Publishing](https://github.com/Harry-g25/QtDataTable/blob/master/docs/publishing.md)
+[Getting started](https://harry-g25.github.io/QtDataTable/#getting-started) ·
+[API reference](https://harry-g25.github.io/QtDataTable/#api-reference) ·
+[Customisation](https://harry-g25.github.io/QtDataTable/#customisation) ·
+[Architecture](https://harry-g25.github.io/QtDataTable/#architecture) ·
+[Benchmarks](https://harry-g25.github.io/QtDataTable/#benchmarks) ·
+[Publishing](https://harry-g25.github.io/QtDataTable/#publishing)
 
 QtDataTable is MIT-licensed. PySide6 has its own distribution terms.
 [QtDataTable licence](https://github.com/Harry-g25/QtDataTable/blob/master/LICENSE) ·

@@ -6,7 +6,7 @@ from typing import Any, TypeAlias
 
 from PySide6.QtCore import QAbstractItemModel, QAbstractProxyModel, QModelIndex, QObject, Qt
 
-from .model import DataTableModel, Index
+from .model import DataTableModel, Index, RowId
 
 _ROOT = QModelIndex()
 _VERTICAL_SORT = QAbstractItemModel.LayoutChangeHint.VerticalSortHint
@@ -48,6 +48,11 @@ class RowOrderModel(QAbstractProxyModel):
         self._source = source
         self._order: list[int] | None = None
         self._positions: list[int] = []
+        self.sorts: tuple[tuple[int, Qt.SortOrder], ...] = ()
+        self._removing: list[RowId] | None = None
+        self._batch_positions: dict[RowId, int] = {}
+        source.removal_batch_started.connect(self._start_batch)
+        source.removal_batch_finished.connect(self._finish_batch)
         self._column = -1
         self._direction = Qt.SortOrder.AscendingOrder
         self._keys: list[SortKey] = []
@@ -62,9 +67,13 @@ class RowOrderModel(QAbstractProxyModel):
         source.dataChanged.connect(self._data_changed)
 
     def source_row(self, row: int) -> int:
+        if self._removing is not None:
+            return self._source.position(self._removing[row])
         return row if self._order is None else self._order[row]
 
     def ordered_row(self, source_row: int) -> int:
+        if self._removing is not None:
+            return self._batch_positions[self._source.stored_id(source_row)]
         return source_row if self._order is None else self._positions[source_row]
 
     def rowCount(self, parent: Index = _ROOT) -> int:
@@ -97,14 +106,22 @@ class RowOrderModel(QAbstractProxyModel):
         return self._source.cell_data(self.source_row(index.row()), index.column(), role)
 
     def set_order(self, column: int, direction: Qt.SortOrder) -> None:
-        if (column, direction) != (self._column, self._direction):
-            self._column, self._direction = column, direction
+        self.set_orders(((column, direction),) if column >= 0 else ())
+
+    def set_orders(self, sorts: tuple[tuple[int, Qt.SortOrder], ...]) -> None:
+        if sorts != self.sorts:
+            self.sorts = sorts
+            self._column, self._direction = sorts[0] if sorts else (-1, Qt.SortOrder.AscendingOrder)
             self._relayout(self._rebuild())
 
+    def _key(self, row: int, index: int, empty: SortKey) -> SortKey:
+        column = self._source.columns[index]
+        value = self._source.value_at(row, column.key)
+        return sort_key(column.choices.get(value, value) if column.choices else value, empty)
+
     def _read_keys(self, rows: range) -> list[SortKey]:
-        field = self._source.columns[self._column].key
         empty = (-1 if self._direction == Qt.SortOrder.DescendingOrder else 4, 0)
-        return [sort_key(self._source.value_at(row, field), empty) for row in rows]
+        return [self._key(row, self._column, empty) for row in rows]
 
     def _rebuild(self) -> list[int] | None:
         if self._column == -1:
@@ -115,6 +132,17 @@ class RowOrderModel(QAbstractProxyModel):
         return self._sorted_rows(rows)
 
     def _sorted_rows(self, rows: range | list[int]) -> list[int]:
+        if len(self.sorts) > 1:
+            result = list(range(self._source.rowCount()))
+            for index, direction in reversed(self.sorts):
+                descending = direction == Qt.SortOrder.DescendingOrder
+                empty: SortKey = (-1 if descending else 4, 0)
+
+                def key(row: int, i: int = index, e: SortKey = empty) -> SortKey:
+                    return self._key(row, i, e)
+
+                result.sort(key=key, reverse=descending)
+            return result
         return sorted(
             rows,
             key=self._keys.__getitem__,
@@ -160,9 +188,28 @@ class RowOrderModel(QAbstractProxyModel):
         if self._order is not None:
             self._relayout(self._sorted_rows(self._order))
 
+    def _start_batch(self, positions: list[int]) -> None:
+        if self._order is None:
+            return
+        # Group all removals at the tail once. Source ranges disappear in
+        # descending order, so the surviving ordered positions stay fixed.
+        removed = set(positions)
+        self._relayout([r for r in self._order if r not in removed] + positions)
+        self._removing = [self._source.stored_id(r) for r in self._order]
+        self._batch_positions = {k: i for i, k in enumerate(self._removing)}
+
+    def _finish_batch(self) -> None:
+        if self._removing is not None:
+            self._set_mapping([self._source.position(k) for k in self._removing])
+            self._removing = None
+            self._batch_positions.clear()
+
     def _begin_remove(self, parent: QModelIndex, first: int, last: int) -> None:
         order = self._order
         count = last - first + 1
+        if self._removing is not None:
+            self.beginRemoveRows(_ROOT, len(self._removing) - count, len(self._removing) - 1)
+            return
         start = first
         if order is not None:
             positions = self._positions[first : last + 1]
@@ -180,6 +227,11 @@ class RowOrderModel(QAbstractProxyModel):
     def _end_remove(self, parent: QModelIndex, first: int, last: int) -> None:
         if self._order is not None:
             count = last - first + 1
+            if self._removing is not None:
+                del self._removing[-count:]
+                del self._keys[first : last + 1]
+                self.endRemoveRows()
+                return
             del self._order[self._removal_start : self._removal_start + count]
             del self._keys[first : last + 1]
             self._set_mapping([row - count if row > last else row for row in self._order])
@@ -187,6 +239,9 @@ class RowOrderModel(QAbstractProxyModel):
 
     def _fields_committed(self, spans: list[tuple[int, int, int]]) -> None:
         if self._order is None:
+            return
+        if len(self.sorts) > 1:
+            self._relayout(self._rebuild())
             return
         changed = []
         for row, left, right in spans:

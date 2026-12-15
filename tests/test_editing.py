@@ -8,7 +8,8 @@ from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QTableView
 from qtdatatable import DataTable
 
 
-def test_editing_through_view_after_sorting(qtbot):
+@pytest.mark.parametrize("edit_key", [Qt.Key.Key_F2, Qt.Key.Key_Return])
+def test_editing_through_view_after_sorting(qtbot, edit_key):
     table = DataTable(
         columns=[
             {"key": "id", "editable": True},
@@ -33,7 +34,7 @@ def test_editing_through_view_after_sorting(qtbot):
     assert not proxy.flags(proxy.index(0, 0)) & disabled
     assert not proxy.flags(proxy.index(0, 2)) & disabled
     view.setCurrentIndex(proxy.index(0, 1))
-    qtbot.keyClick(view, Qt.Key.Key_F2)
+    qtbot.keyClick(view, edit_key)
     editor = view.findChild(QLineEdit)
     assert editor.text() == "2"
     editor.setText("12.50")
@@ -43,7 +44,7 @@ def test_editing_through_view_after_sorting(qtbot):
     assert [row["id"] for row in table.get_data("visible")] == ["A", "B"]
 
     view.setCurrentIndex(proxy.index(1, 1))
-    qtbot.keyClick(view, Qt.Key.Key_F2)
+    qtbot.keyClick(view, edit_key)
     editor = next(line for line in view.findChildren(QLineEdit) if line.isVisible())
     editor.setText("bad")
     with qtbot.waitSignal(table.edit_rejected) as rejected:

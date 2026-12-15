@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#20211f">
+  <meta name="description" content="Learn to install, configure, and use QtDataTable, a reusable data table widget for PySide6. Includes quick starts, runnable examples, and an API reference.">
+  <title>QtDataTable {{VERSION}} · User Guide and API Reference</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./script.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to documentation</a>
+  <div class="layout" id="top" tabindex="-1">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand" href="#top">
+          <span class="brand-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+          QtDataTable <span class="version">{{VERSION}}</span>
+        </a>
+        <button class="nav-toggle" type="button" id="nav-toggle" aria-controls="nav-panel" aria-expanded="false" hidden>Contents</button>
+      </div>
+      <div id="nav-panel">
+        <div class="nav-filter" hidden>
+          <label class="sr-only" for="section-filter">Search guides and API</label>
+          <input type="search" id="section-filter" placeholder="Search guides and API" autocomplete="off" aria-keyshortcuts="/" aria-controls="contents">
+          <kbd aria-hidden="true">/</kbd>
+        </div>
+        <nav id="contents" aria-label="Documentation contents">
+          <div id="symbol-results" class="nav-group" hidden>
+            <p class="nav-label">API matches</p>
+            <ul></ul>
+          </div>
+          <!-- contents -->
+          <p class="nav-empty" id="nav-empty" role="status" hidden>No matching sections.</p>
+        </nav>
+      </div>
+    </aside>
+    <main id="main-content" tabindex="-1">
+      <header class="hero">
+        <div>
+          <p class="hero-label">PySide6 · Python 3.11+ · Version {{VERSION}}</p>
+          <h1>QtDataTable</h1>
+          <p class="hero-description">Build an editable Qt table from Python records. Keep row identities stable through sorting, filtering and refreshes.</p>
+          <div class="hero-actions">
+            <a class="button primary" href="#getting-started">Get started</a>
+            <a class="button" href="#all-guides">All guides</a>
+            <a class="button" href="#api-reference">API reference</a>
+          </div>
+        </div>
+        <div class="jump-links">
+          <a href="#examples">Browse runnable examples <span>↗</span></a>
+          <a href="#editing-workflows">Edit and validate a sheet <span>↗</span></a>
+          <a href="#data-sources-and-workers">Load a database query <span>↗</span></a>
+          <a href="#files-and-export">Import or export a file <span>↗</span></a>
+          <a href="#migration">Upgrade from 1.0 <span>↗</span></a>
+        </div>
+        <figure class="sample">
+          <img id="demo" src="assets/register-light.png" alt="Job register showing statuses, progress bars, due dates and the matching total" width="1060" height="342">
+          <figcaption>Job register
+            <span class="demo-controls" hidden>
+              <button type="button" data-demo="register-light.png" aria-pressed="true">Light</button>
+              <button type="button" data-demo="register-dark.png" aria-pressed="false">Dark</button>
+              <button type="button" data-demo="register.gif" aria-pressed="false">Play demo</button>
+            </span>
+          </figcaption>
+        </figure>
+      </header>
+      <section class="doc-section directory" aria-labelledby="all-guides">
+        <h2 id="all-guides" tabindex="-1">All guides</h2>
+        <p>Pick a task or press <kbd>/</kbd> to search the full manual. Enter a method such as <code>load_sql</code> to go straight to its signature.</p>
+        <div class="directory-list">
+          <!-- directory -->
+        </div>
+      </section>
+      <!-- articles -->
+      <footer class="page-footer">
+        <p>QtDataTable is MIT licensed. <a href="https://github.com/Harry-g25/QtDataTable">Project source</a> · <a href="https://doc.qt.io/qtforpython-6/commercial/index.html">Qt for Python licensing</a></p>
+      </footer>
+    </main>
+  </div>
+  <a class="button back-top" href="#top" hidden>Back to top ↑</a>
+  <div class="sr-only" id="copy-feedback" role="status"></div>
+</body>
+</html>

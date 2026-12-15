@@ -5,6 +5,17 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from .columns import NUMERIC_TYPES, ColumnConfig
+from .formatters import format_value
+
+
+def validate_value(value: Any, column: ColumnConfig) -> None:
+    """Use the same display and field checks for file imports and editor input."""
+    format_value(value, column)
+    for check in (*column.checks, column.validator):
+        if check is not None:
+            message = check(value)
+            if message is not None:
+                raise ValueError(message)
 
 
 def parse_input(value: Any, column: ColumnConfig) -> Any:
@@ -12,6 +23,16 @@ def parse_input(value: Any, column: ColumnConfig) -> Any:
     kind = column.type
     if value is None:
         return None
+    if column.choices:
+        if value == "":
+            return None
+        for key in column.choices:
+            if type(value) is type(key) and value == key:
+                return key
+        for key, label in column.choices.items():
+            if value in (label, str(key)):
+                return key
+        raise ValueError("Choose a listed value")
     if kind in ("text", "badge"):
         if not isinstance(value, str):
             raise ValueError("Enter text")
